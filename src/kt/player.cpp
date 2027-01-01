@@ -269,7 +269,7 @@ struct Player::Session
             return false;
         {
             std::lock_guard guard(lock);
-            duration = std::max(0., d.format->duration / double(AV_TIME_BASE));
+            duration = std::clamp(d.format->duration / double(AV_TIME_BASE), 0., 86400.);
         }
         bool seen = false;
         double next_video = at, next_audio = at;
@@ -408,7 +408,7 @@ void Player::pump(float dt)
         state_.duration = s.duration;
         state_.position = s.clock / double(rate);
         state_.failed = s.failure;
-        state_.buffering = !s.ready || s.buffering;
+        state_.buffering = !s.ready || (s.buffering && !s.paused);
         while (s.ready && !s.pictures.empty() &&
                (s.pictures.front().pts <= state_.position + 0.01 || (!state_.texture && p.rgba.empty())))
         {

@@ -329,7 +329,7 @@ void OnScreenKeyboard::draw(gfx::DrawList &list, const ui::FontRef &regular, con
 
     // the field, scrolled so the cursor stays in view
     const Rect field{p.x + 48, p.y + 92, p.w - 96, 84};
-    list.rounded_rect(field, 18, Color::rgb(0x0f1116));
+    list.rounded_rect(field, 18, Color::rgb(0x000000));
     list.bordered_rect(field, 18, kClear, 2.5f, kAccent);
     const float room = field.w - 56;
     const float to_cursor = regular.measure(field_.text.substr(0, field_.cursor), 32);
@@ -370,7 +370,7 @@ void OnScreenKeyboard::draw(gfx::DrawList &list, const ui::FontRef &regular, con
             }
             else
             {
-                list.rounded_rect(k, radius, done ? Color::rgb(0x1f3a1a) : kPanelHi);
+                list.rounded_rect(k, radius, done ? Color::rgb(0x24354b) : kPanelHi);
                 list.bordered_rect(k, radius, kClear, lit ? 2.5f : 1.0f, lit || done ? kAccent : kLine);
             }
             std::string label = key_label(row, col);
