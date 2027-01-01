@@ -55,7 +55,6 @@ jobs:
         id: target
         env:
           INPUT_TAG: ${{ inputs.tag }}
-          PREVIOUS_SHA: ${{ github.event.before }}
         run: |
           version=$(python3 -c 'import json; print(json.load(open("sce_sys/param.json"))["contentVersion"])')
           echo "contentVersion: $version"
@@ -65,13 +64,6 @@ jobs:
             mode=attach; tag=$GITHUB_REF_NAME
           elif [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/tags/* ]]; then
             mode=attach; tag=$GITHUB_REF_NAME
-          # One-time publication of the XL merge. Later main pushes remain build-only.
-          elif [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/main &&
-                  "$PREVIOUS_SHA" == b4d821bffa833d56356e1515e8dc1da22d4b7ca0 &&
-                  $version == 01.000.005 && $(git log -1 --format=%s) == "Release KamTape XL v0.5.0-beta" ]]; then
-            if ! git rev-parse -q --verify refs/tags/v0.5.0-beta >/dev/null; then
-              mode=attach; tag=v0.5.0-beta
-            fi
           elif [[ $GITHUB_EVENT_NAME == workflow_dispatch && -n $INPUT_TAG ]]; then
             mode=attach; tag=$INPUT_TAG
           fi
