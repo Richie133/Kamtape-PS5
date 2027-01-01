@@ -46,7 +46,7 @@ for source in "${sources[@]}"; do
     objects+=("$object")
 done
 ninja_inputs=("${objects[@]}")
-ninja_edge LINK "$build/kt_snapshots" "$cxx" "${sanitize[@]}" "${objects[@]}" -lEGL -lGL -lm -lpthread -o "$build/kt_snapshots"
+ninja_edge LINK "$build/kt_snapshots" "$cxx" "${sanitize[@]}" "${objects[@]}" -lEGL -lGL -lavformat -lavcodec -lswscale -lswresample -lavutil -lm -lpthread -o "$build/kt_snapshots"
 if ! ninja_run >"$build/build.log" 2>&1; then
     grep -E 'error|FAILED' -A6 "$build/build.log" | head -100 >&2
     exit 1

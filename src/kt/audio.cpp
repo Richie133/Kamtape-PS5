@@ -41,6 +41,7 @@ struct Voice
 struct State
 {
     std::mutex lock;
+    std::function<void(float *, int)> stream;
     std::array<Clip, static_cast<std::size_t>(Sfx::count)> sfx;
     Clip music;
     std::vector<Voice> voices;
@@ -112,6 +113,8 @@ void mix_thread()
         std::fill(acc.begin(), acc.end(), 0.0f);
         {
             std::lock_guard<std::mutex> guard(s.lock);
+            if (s.stream)
+                s.stream(acc.data(), kGrain);
             if (s.music_on)
             {
                 const Clip &m = s.music;
@@ -183,6 +186,14 @@ bool init(const std::string &assets)
     s.ready = true;
     std::thread(mix_thread).detach();
     return true;
+}
+
+bool set_stream(std::function<void(float *, int)> mix)
+{
+    State &s = state();
+    std::lock_guard<std::mutex> guard(s.lock);
+    s.stream = std::move(mix);
+    return s.ready;
 }
 
 void play(Sfx sfx)

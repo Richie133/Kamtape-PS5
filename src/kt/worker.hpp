@@ -26,6 +26,7 @@ class JobWorker
     JobWorker(const JobWorker &) = delete;
     JobWorker &operator=(const JobWorker &) = delete;
 
+    bool started() const { return started_; }
     void queue(std::function<void()> job);
     // Jobs waiting, not counting the one running.
     std::size_t waiting() const;
