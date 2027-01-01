@@ -15,6 +15,7 @@
 #include "gfx/image.hpp"
 #include "gfx/renderer.hpp"
 #include "kt/app.hpp"
+#include "player_check.hpp"
 #include "kt/audio.hpp"
 #include "kt/hid.hpp"
 #include "kt/services.hpp"
@@ -208,6 +209,8 @@ int main(int argc, char **argv)
     const std::uint32_t logo = hui::gfx::load_png_texture(assets + "/logo.png", &logo_w, &logo_h);
     hui::kt::services::init();
     hui::kt::audio::init(assets);
+    if (std::getenv("KT_CHECK_PLAYER"))
+        std::_Exit(check_player() ? 0 : 1);
     setenv("KT_NO_UPDATE", "1", 1); // the update screens come at the end of the tour
     hui::kt::App app(fonts, logo, logo_h > 0 ? static_cast<float>(logo_w) / static_cast<float>(logo_h) : 1.0f,
                      output, assets + "/../sce_sys/param.json");
