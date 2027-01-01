@@ -274,6 +274,7 @@ python3 "$root/tools/validate-loader-elf.py" "$build/self-update/self-updater.el
 cp "$build/self-update/self-updater.elf" "$app/self-updater.elf"
 mkdir -p "$app/licenses"
 cp "$root/third_party/miniz/LICENSE" "$app/licenses/miniz-MIT.txt"
+cp "$root/.deps/ffmpeg/source/COPYING.LGPLv2.1" "$app/licenses/FFmpeg-LGPLv2.1.txt"
 # Directory listing returns nothing under /app0 on the console, so each
 # audio folder carries an index of its files (read by save::list_files).
 for dir in "$app/assets/audio/music" "$app"/assets/audio/sfx/*/; do

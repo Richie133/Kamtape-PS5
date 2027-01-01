@@ -292,7 +292,7 @@ std::string format_date(long long unix_time)
         ++y;
     static const char *const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-    char buf[32];
+    char buf[64];
     std::snprintf(buf, sizeof(buf), "%s %lld, %lld", kMonths[m - 1], d, y);
     return buf;
 }

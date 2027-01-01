@@ -1,82 +1,51 @@
-# KamTape for PS5
+# KamTape XL for PS5
 
-A native PS5 homebrew app (PPSA52005) for [KamTape](https://www.kamtape.com/), the
-retro video site in the style of 2007. Browse featured videos and search by tag on
-the TV with thumbnails, ratings and comments, through KamTape's developer API, and
-watch in the PS5's browser. **[KamTape XL](https://www.kamtape.com/xl/)**, KamTape's
-TV interface, is one button away.
+A native PS5 homebrew client for [KamTape](https://www.kamtape.com/).
+The interface follows the [YouTube XL layout preserved by YT2009](https://github.com/ftde0/yt2009/tree/main/xl).
+This is the unofficial 0.5.0 beta. The desktop tests use sample data
+and a generated test pattern. Live playback on a real PS5 still needs verification.
 
-This is an unofficial app. It is not made or endorsed by KamTape.
+![Spotlight with five videos and the XL menu](docs/media/xl.jpg)
 
-> **Status: beta.** It builds into a signed app folder, and the whole app runs on a PC
-> against made-up sample data (pictures below). **It hasn't been run on a real PS5
-> yet**, so the first runs on hardware may need fixes. Please open an issue if
-> something goes wrong.
+## Install KamTape XL
 
-![Home](docs/media/home.png)
+From 0.4.0 beta, open **Settings > Updates**. For a manual install, download
+[PPSA52005.zip](https://github.com/Richie133/Kamtape-PS5/releases/download/v0.5.0-beta/PPSA52005.zip)
+from the [0.5.0 beta release](https://github.com/Richie133/Kamtape-PS5/releases/tag/v0.5.0-beta).
+Back up any existing install, extract the ZIP and copy the `PPSA52005` folder
+to `/data/homebrew/` on a PS5 that runs homebrew.
 
-## What it does
+## Browse
 
-- **KamTape XL** opens in the PS5 browser when the app starts (you can turn that
-  off), or with ✕ on the big tile.
-- **Featured videos**: KamTape's featured list as a grid of thumbnails, with each
-  video's length, author and views.
-- **Search by tag** (or △ almost anywhere): type a tag on the KamTape keyboard.
-  More results load as you scroll, and your last five searches are one press away.
-- **Video details**: the picture, description, rating, upload date, tags, channels
-  and the first comments. From there: **Watch** opens the video's page in the
-  browser, **More from** lists the author's videos, and each tag starts a search.
-  □ watches straight from a list too.
-- **Go to a page**: any KamTape address, such as `kamtape.com/xl/` or a video link.
-  Only KamTape pages open here. The last five stay under **Recent pages**.
-- **The KamTape keyboard**: the app's own on-screen keyboard, made for the
-  controller, with a text cursor and your recent searches or pages above the keys.
-  A **USB keyboard** plugged into the PS5 types into it too, and moves around the
-  app with the arrow keys, Enter and Escape; typing a letter on the home screen
-  starts a search. Prefer the PS5's own keyboard? Switch it in Settings.
-- **Updates from GitHub**: when a new release is out, the app says so and installs
-  it itself: it downloads `PPSA52005.zip` from this repository's releases, checks
-  it, and restarts into the new version. Needs a payload loader on port 9021
-  (etaHEN, or kstuff with elfldr), as most homebrew setups have.
-- **Settings** (or OPTIONS): open XL at start, which keyboard, the USB keyboard,
-  interface sound volume, clear recent pages and searches, check for updates.
+- **Spotlight** loads the existing featured feed. **Top Rated** and **Most Viewed** sort that feed on the console.
+- **Search** uses the KamTape tag API. Selecting the author on the Info panel lists their videos. Related uses the first tag or falls back to the author.
+- **More...** contains local Favorites, recent addresses, Go to a page and the browser version of XL. A KamTape `watch?v=...` address can start the native player directly.
+- **Sign In** and **Flag** open KamTape in the browser. Flag opens the video's page for manual reporting. Share displays its address. The app saves up to 40 favorites on this PS5.
+- **Settings** controls initial focus, keyboards, interface sounds, recent history and GitHub updates.
 
-Close the browser to come back to the app. In the browser, move the pointer with the
-left stick and press ✕ to click.
+The API settings file remains `/download0/kamtape/api.json`. The default developer ID is blank.
+If the service reports a missing developer ID, use your KamTape ID in that file, for example
+`{"base":"https://www.kamtape.com/api2_rest","devId":"YOUR_ID"}`. Avoid committing personal IDs.
 
-![Featured videos](docs/media/featured.png)
-
-![Details](docs/media/details.png)
-
-![Search by tag](docs/media/tag-search.png)
-
-![The KamTape keyboard](docs/media/keyboard.png)
-
-![An update](docs/media/update.png)
-
-## What you need
-
-- A PS5 that runs homebrew apps (etaHEN, or kstuff with a homebrew launcher such as
-  ShadowMountPlus).
-- An internet connection.
-
-## Install
-
-1. Unzip `PPSA52005.zip` from the [latest release](https://github.com/Richie133/Kamtape-PS5/releases)
-   and copy the `PPSA52005` folder to `/data/homebrew/` on the console (FTP). If you
-   use a homebrew store such as ProsperoStore, install it from there instead.
-2. Open **KamTape for PS5** from the home screen.
+![Watch screen showing the generated test pattern](docs/media/watch.jpg)
 
 ## Controls
 
-| | Controller |
-|---|---|
-| Move | D-pad or left stick |
-| Open, details | ✕ |
-| Watch in the browser | □ |
-| Search by tag | △ |
-| Settings | OPTIONS |
-| Back | ○ |
+| Input | Browse | Watch |
+|---|---|---|
+| Cross | Select or watch | Play, pause, retry, replay or select |
+| Circle | Back or toggle menu at home | Leave full screen, return focus to video or go back |
+| Left / Right | Enter or leave the menu | Seek 10 seconds when the player has focus |
+| Up / Down | Move | Focus side panel or bottom buttons |
+| L1 / R1 | Previous or next page | Previous or next video in the list |
+| Square | Watch full screen | Toggle full screen |
+| Triangle | Search by tag | Pause and search |
+| OPTIONS | Settings | Pause and open the watch page in the browser |
+
+A USB keyboard can navigate with arrows, Enter, Escape, Page Up and Page Down.
+Tab maps to OPTIONS. Space toggles full screen on the watch screen.
+
+![Related videos in the watch panel](docs/media/related.jpg)
 
 On the KamTape keyboard:
 
@@ -105,8 +74,7 @@ built on the same native-app tooling as
   libcurl and OpenSSL ([PacBrew](https://github.com/ps5-payload-dev/pacbrew-repo))
   with the boilerplate's console shim (`src/platform/ps5/console_curl.c`), on
   background threads.
-- **Watching** opens the video's page in the PS5's own web browser
-  (`sceSystemServiceLaunchWebBrowser`); the app doesn't play video itself.
+- **Watching** requests KamTape `get_video` streams over HTTPS. The decoder tries WebM, MP4 and the default source. It reads 1 MiB byte ranges, with an 8 MiB limit for whole-file responses from servers that ignore ranges. A pinned FFmpeg build decodes frames on a worker thread, the GL renderer displays them, and the existing mixer plays 48 kHz stereo audio. Unsupported streams can be opened with OPTIONS.
 - **Text** comes from the app's own keyboard (`src/kt/osk.cpp`), or from the system
   keyboard (`libSceImeDialog`) when Settings asks for it. A USB keyboard is read
   through `libSceKeyboard`, loaded by its sysmodule ID when the app starts, so a
@@ -122,7 +90,7 @@ one with a higher `contentVersion` than its own. A release qualifies when its
 notes carry the two lines the release workflow writes,
 
     `PPSA52005.zip` sha256: `<sha256>`
-    contentVersion: `01.000.004`
+    contentVersion: `01.000.005`
 
 and `PPSA52005.zip` is attached (GitHub's own digest of the file is preferred to
 the line in the notes). Older releases, made before the app could update itself,
@@ -157,6 +125,16 @@ make help        # everything else
 The first build downloads the pinned [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk),
 [ps5-opengl](https://github.com/darkxex/ps5-opengl) and the PacBrew ports (libcurl,
 OpenSSL) into `.deps/` and checks their checksums.
+
+The first console build also needs Git to fetch the pinned FFmpeg revision in
+`tools/build-decoder.sh`. The PC snapshot build needs Mesa EGL/OpenGL and FFmpeg 7
+development libraries (avformat, avcodec, avutil, swscale, swresample).
+
+Run `USE_CCACHE=0 bash tools/check-player.sh` with ffmpeg installed to generate
+MP4 and WebM fixtures and check video texture upload, audio samples, pause,
+seek, end, replay, cancellation and unavailable media. For watch screenshots run
+`KT_TEST_MEDIA="$PWD/build/player/clip.webm" make snapshots USE_CCACHE=0`.
+Without a test clip, the watch screen shows its unavailable-media state.
 
 The PC build never touches the network: `host/http_host.cpp` answers from
 `host/fixtures/`, invented videos in the API's layout drawn by

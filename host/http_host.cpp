@@ -52,3 +52,25 @@ Response get(const std::string &url, std::size_t max_bytes)
 }
 
 } // namespace hui::kt::http
+
+#include "kt/media.hpp"
+#include <fstream>
+namespace hui::kt::http
+{
+Range media_range(const std::string &url, std::int64_t start, const std::atomic<bool> &cancel)
+{
+    const char *path = std::getenv("KT_TEST_MEDIA");
+    if (!path || cancel || url.find("https://www.kamtape.com/get_video?video_id=") != 0)
+        return {};
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    Range range;
+    range.size = file.tellg();
+    if (!file || start >= range.size)
+        return {};
+    file.seekg(start);
+    range.bytes.resize(std::min<std::int64_t>(kChunk, range.size - start));
+    if (!file.read(range.bytes.data(), range.bytes.size()))
+        return {};
+    return range;
+}
+}

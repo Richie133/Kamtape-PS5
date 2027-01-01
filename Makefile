@@ -22,8 +22,10 @@ PS5_OPENGL_PREFIX ?=
 # The app always builds against ps5-opengl; user APP_* values append.
 OPENGL_SDK := .deps/ps5-opengl/current
 override APP_DEFINITIONS := $(strip GL_GLEXT_PROTOTYPES=1 $(APP_DEFINITIONS))
-override APP_INCLUDE_PATHS := $(strip src $(OPENGL_SDK)/include $(APP_INCLUDE_PATHS))
-override APP_STATIC_ARCHIVES := $(strip .deps/ps5-opengl/libps5opengl-group.a $(APP_STATIC_ARCHIVES))
+DECODER := .deps/ffmpeg/install
+override APP_INCLUDE_PATHS := $(strip src $(DECODER)/include $(OPENGL_SDK)/include $(APP_INCLUDE_PATHS))
+override APP_STATIC_ARCHIVES := $(strip .deps/ps5-opengl/libps5opengl-group.a \
+    $(addprefix $(DECODER)/lib/lib,avformat.a avcodec.a swscale.a swresample.a avutil.a) $(APP_STATIC_ARCHIVES))
 override APP_IMPORT_STUBS := $(strip $(OPENGL_SDK)/lib/libSceAgc.so \
 	$(OPENGL_SDK)/lib/libSceAgcDriver.so $(APP_IMPORT_STUBS))
 # libcurl and OpenSSL for the KamTape API and thumbnails (src/platform/ps5/http_curl.cpp).
@@ -74,6 +76,8 @@ $(RUNTIME): $(RUNTIME_INPUTS)
 
 app: $(RUNTIME) opengl
 	@printf '%s\n' '==> [app] Compiling, linking, signing, and assembling the app folder'
+	@bash tools/setup-native-dependencies.sh
+	@bash tools/build-decoder.sh
 	@bash tools/build.sh Folder
 
 snapshots:

@@ -26,74 +26,16 @@ using gfx::Color;
 using gfx::Rect;
 
 using namespace style;
-const Color kCream = Color::rgb(0xf1e8d6);
-const Color kCreamShade = Color::rgb(0xd6c8ae);
-const Color kHeroTop = Color::rgb(0x1e3a18);
-const Color kHeroBottom = Color::rgb(0x0f1a10);
-const Color kHeroLine = Color::rgb(0x31592a);
-
-constexpr float kRight = 1824.0f;
-
-// home
-constexpr Rect kHero{96.0f, 220.0f, 1040.0f, 520.0f};
-constexpr float kTileX = 1176.0f;
-constexpr float kTileW = 648.0f;
-constexpr float kTileH = 118.0f;
-constexpr float kTileGap = 16.0f;
-constexpr float kRecentY = 822.0f;
-constexpr float kRecentH = 60.0f;
-constexpr float kRecentMaxText = 360.0f;
-
-// settings
-constexpr Rect kSettingsPanel{336.0f, 206.0f, 1248.0f, 744.0f};
-constexpr int kSettingsRows = 6;
-
-// the video grid
-constexpr int kCols = 5;
-constexpr float kGridX = 96.0f;
-constexpr float kCardGap = 26.0f;
-constexpr float kCardW = (1728.0f - (kCols - 1) * kCardGap) / kCols;
-constexpr float kThumbH = 214.0f;
-constexpr float kCardH = kThumbH + 92.0f;
-constexpr float kRowStep = kCardH + 30.0f;
-constexpr float kGridTop = 300.0f;
-constexpr int kPerPage = 20;
-
-// the details page
-constexpr Rect kDetailThumb{96.0f, 220.0f, 640.0f, 480.0f};
-constexpr float kDetailX = 784.0f;
-constexpr float kDetailW = kRight - kDetailX;
-
-Rect settings_row(int i)
-{
-    return {kSettingsPanel.x + 40.0f, kSettingsPanel.y + 104.0f + static_cast<float>(i) * 82.0f,
-            kSettingsPanel.w - 80.0f, 70.0f};
-}
-
-Rect card_thumb(int index, float scroll)
-{
-    const int row = index / kCols;
-    const int col = index % kCols;
-    return {kGridX + static_cast<float>(col) * (kCardW + kCardGap),
-            kGridTop + (static_cast<float>(row) - scroll) * kRowStep, kCardW, kThumbH};
-}
-
+constexpr int kSettingsRows = 6, kPerPage = 20;
+constexpr const char *menu_items[] = {"Videos", "Spotlight", "Top Rated", "Most Viewed",
+                                     "More...", "Search", "Sign In", "Settings", "About",
+                                     "View Standard Version"};
 const char *const kSoundNames[] = {"Off", "Low", "Medium", "High"};
 
 bool is_shape(const char *which)
 {
     const std::string w = which;
     return w == "cross" || w == "circle" || w == "triangle" || w == "square";
-}
-
-// Distance between [a0, a1] and [b0, b1]; 0 when they overlap.
-float gap(float a0, float a1, float b0, float b1)
-{
-    if (b1 < a0)
-        return a0 - b1;
-    if (b0 > a1)
-        return b0 - a1;
-    return 0.0f;
 }
 
 std::string trimmed(const std::string &s)
@@ -123,14 +65,19 @@ App::App(const Fonts &fonts, std::uint32_t logo, float logo_aspect, std::string 
     settings_ = Settings::load(settings_dir_ + "/settings.json");
     api_configure(settings_dir_);
     audio::set_volume(0.0f, settings_.sound_volume());
-    layout_home();
+    push_list(ListKind::featured, "");
+    pages_.back().menu = !settings_.open_xl_on_start;
 }
 
 App::~App() = default;
 
 App::Screen App::screen() const
 {
-    return pages_.empty() ? screen_ : pages_.back().screen;
+    if (screen_ == Screen::settings)
+        return screen_;
+    if (pages_.size() == 1 && panel_ == Panel::list)
+        return Screen::home;
+    return pages_.back().screen;
 }
 
 void App::save()
@@ -151,74 +98,6 @@ void App::show_status(std::string text, bool error)
 }
 
 // ---- home -------------------------------------------------------------------
-
-void App::layout_home()
-{
-    items_.clear();
-    items_.push_back({Kind::xl, -1, kHero});
-    const Kind tiles[] = {Kind::featured, Kind::search, Kind::go_to, Kind::settings};
-    for (int i = 0; i < 4; ++i)
-        items_.push_back(
-            {tiles[i], -1, {kTileX, kHero.y + static_cast<float>(i) * (kTileH + kTileGap), kTileW, kTileH}});
-    float x = kHero.x;
-    for (int i = 0; i < static_cast<int>(settings_.recent.size()); ++i)
-    {
-        const std::string label = fonts_.regular.font->fit(
-            short_address(settings_.recent[static_cast<std::size_t>(i)]), 24.0f, kRecentMaxText);
-        const float w = fonts_.regular.measure(label, 24.0f) + 56.0f;
-        if (x + w > kRight)
-            break;
-        items_.push_back({Kind::recent, i, {x, kRecentY, w, kRecentH}});
-        x += w + 16.0f;
-    }
-    focus_ = std::clamp(focus_, 0, static_cast<int>(items_.size()) - 1);
-}
-
-int App::neighbour(const std::vector<Rect> &rects, int from, Direction direction) const
-{
-    if (direction == Direction::none || from < 0 || from >= static_cast<int>(rects.size()))
-        return -1;
-    const Rect &a = rects[static_cast<std::size_t>(from)];
-    const bool horizontal = direction == Direction::left || direction == Direction::right;
-    int best = -1;
-    float best_score = 1e30f;
-    for (int i = 0; i < static_cast<int>(rects.size()); ++i)
-    {
-        if (i == from)
-            continue;
-        const Rect &b = rects[static_cast<std::size_t>(i)];
-        float primary = 0.0f;
-        switch (direction)
-        {
-        case Direction::right:
-            primary = b.x - (a.x + a.w);
-            break;
-        case Direction::left:
-            primary = a.x - (b.x + b.w);
-            break;
-        case Direction::down:
-            primary = b.y - (a.y + a.h);
-            break;
-        case Direction::up:
-            primary = a.y - (b.y + b.h);
-            break;
-        case Direction::none:
-            break;
-        }
-        if (primary < -1.0f)
-            continue; // not on that side
-        const float across =
-            horizontal ? gap(a.y, a.y + a.h, b.y, b.y + b.h) : gap(a.x, a.x + a.w, b.x, b.x + b.w);
-        const float centre = horizontal ? std::fabs(b.cy() - a.cy()) : std::fabs(b.cx() - a.cx());
-        const float score = std::max(primary, 0.0f) + across * 3.0f + centre * 0.01f;
-        if (score < best_score)
-        {
-            best_score = score;
-            best = i;
-        }
-    }
-    return best;
-}
 
 void App::open(const std::string &url, const std::string &what)
 {
@@ -305,6 +184,12 @@ void App::usb_navigation(const hid::Frame &usb, InputFrame &input)
         case hid::key::kRight:
             input.nav = Direction::right;
             break;
+        case hid::key::kPageUp: press(Action::page_prev); break;
+        case hid::key::kPageDown: press(Action::page_next); break;
+        case hid::key::kSpace:
+            if (screen() == Screen::details)
+                press(Action::west);
+            break;
         case hid::key::kEnter:
             press(Action::confirm);
             break;
@@ -362,8 +247,7 @@ void App::finish_keyboard(const std::string &text)
     }
     settings_.remember(address.url);
     save();
-    layout_home();
-    open(address.url, short_address(address.url));
+    watch_address(address.url);
 }
 
 void App::open_settings()
@@ -371,41 +255,84 @@ void App::open_settings()
     audio::play(audio::Sfx::select);
     screen_ = Screen::settings;
     settings_focus_ = 0;
-    screen_time_ = 0.0f;
-    focus_snapped_ = false;
 }
 
-void App::activate_home(const Item &item)
+void App::watch_address(const std::string &url)
 {
-    switch (item.kind)
+    const std::string prefix = std::string(kOrigin) + "/watch?v=";
+    if (url.starts_with(prefix))
     {
-    case Kind::xl:
-        open(kXlUrl, "KamTape XL");
-        break;
-    case Kind::featured:
-        push_list(ListKind::featured, "");
-        break;
-    case Kind::search:
-        open_keyboard(Keyboard::search);
-        break;
-    case Kind::go_to:
-        open_keyboard(Keyboard::go_to);
-        break;
-    case Kind::settings:
-        open_settings();
-        break;
-    case Kind::recent:
+        Video v;
+        v.id = url.substr(prefix.size(), url.find_first_of("&#", prefix.size()) - prefix.size());
+        if (!v.id.empty() && v.id.size() <= 64 && v.id.find_first_not_of(
+                "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-") == std::string::npos)
+        {
+            v.url = url;
+            v.title = v.id;
+            push_details(v);
+            return;
+        }
+    }
+    open(url, short_address(url));
+}
+
+void App::activate_menu()
+{
+    panel_focus_ = 0;
+    const ListKind kinds[] = {ListKind::featured, ListKind::featured, ListKind::rated, ListKind::viewed};
+    if (focus_ <= 3)
     {
-        if (item.recent < 0 || item.recent >= static_cast<int>(settings_.recent.size()))
-            break;
-        const std::string url = settings_.recent[static_cast<std::size_t>(item.recent)];
+        while (pages_.size() > 1)
+            pop_page();
+        if (kinds[focus_] != ListKind::featured)
+            push_list(kinds[focus_], "");
+        pages_.back().menu = false;
+        return;
+    }
+    switch (focus_)
+    {
+    case 4: panel_ = Panel::more; break;
+    case 5: open_keyboard(Keyboard::search); break;
+    case 6: open(std::string(kOrigin) + "/login", "KamTape sign in"); break;
+    case 7: open_settings(); break;
+    case 8: panel_ = Panel::about; break;
+    case 9: open(kSiteUrl, "KamTape"); break;
+    }
+}
+
+std::vector<std::string> App::more_items() const
+{
+    std::vector<std::string> items = {"Favorites", "Go to a page", "KamTape XL in browser"};
+    for (const auto &url : settings_.recent)
+        items.push_back(short_address(url));
+    return items;
+}
+
+void App::update_panel(const InputFrame &input)
+{
+    if (input.is_pressed(Action::back) || input.nav == Direction::left)
+    {
+        panel_ = Panel::list;
+        return;
+    }
+    if (panel_ == Panel::about)
+        return;
+    const int last = int(more_items().size()) - 1;
+    panel_focus_ = std::clamp(panel_focus_ + (input.nav == Direction::down) -
+                              (input.nav == Direction::up), 0, last);
+    if (!input.is_pressed(Action::confirm))
+        return;
+    switch (panel_focus_)
+    {
+    case 0: push_list(ListKind::favorites, ""); break;
+    case 1: open_keyboard(Keyboard::go_to); break;
+    case 2: open(kXlUrl, "KamTape XL"); break;
+    default:
+        const auto url = settings_.recent[panel_focus_ - 3];
         settings_.remember(url);
         save();
-        layout_home();
-        focus_ = 5; // the page just opened moves to the front of the row
-        open(url, short_address(url));
+        watch_address(url);
         break;
-    }
     }
 }
 
@@ -417,8 +344,6 @@ void App::update_settings(const InputFrame &input)
     {
         audio::play(audio::Sfx::back);
         screen_ = Screen::home;
-        screen_time_ = 0.0f;
-        focus_snapped_ = false;
         return;
     }
     if (input.nav == Direction::up || input.nav == Direction::down)
@@ -509,10 +434,10 @@ void App::update_settings(const InputFrame &input)
             }
             else
             {
+                panel_focus_ = 0;
                 settings_.recent.clear();
                 settings_.searches.clear();
                 save();
-                layout_home();
                 audio::play(audio::Sfx::select);
                 show_status("Recent pages and searches cleared.", false);
             }
@@ -535,7 +460,13 @@ void App::push_list(ListKind kind, const std::string &arg)
     switch (kind)
     {
     case ListKind::featured:
-        page.title = "Featured videos";
+        break;
+    case ListKind::rated:
+    case ListKind::viewed:
+        page.title = kind == ListKind::rated ? "Top Rated in Spotlight" : "Most Viewed in Spotlight";
+        break;
+    case ListKind::favorites:
+        page.title = "Favorites on this PS5";
         break;
     case ListKind::tag:
         page.title = "Videos tagged \"" + arg + "\"";
@@ -544,9 +475,14 @@ void App::push_list(ListKind kind, const std::string &arg)
         page.title = "Videos by " + arg;
         break;
     }
+    if (!pages_.empty() && pages_.back().screen == Screen::details)
+    {
+        pages_.back().resume = player_.state().position;
+        player_.stop();
+    }
+    panel_ = Panel::list;
     pages_.push_back(std::move(page));
     load_more(pages_.back());
-    focus_snapped_ = false;
 }
 
 void App::load_more(Page &page)
@@ -557,6 +493,24 @@ void App::load_more(Page &page)
     std::string url;
     switch (page.list)
     {
+    case ListKind::favorites:
+        page.videos.clear();
+        for (const auto &item : settings_.favorites)
+        {
+            const auto split = item.find(' ');
+            if (split == std::string::npos)
+                continue;
+            Video v;
+            v.id = item.substr(0, split);
+            v.title = item.substr(split + 1);
+            v.thumbnail_url = std::string(kOrigin) + "/get_still?video_id=" + http::escape(v.id);
+            page.videos.push_back(std::move(v));
+        }
+        page.focus = std::min(page.focus, std::max(0, int(page.videos.size()) - 1));
+        page.top_row = page.focus / 5 * 5;
+        return;
+    case ListKind::rated:
+    case ListKind::viewed:
     case ListKind::featured:
         url = url_featured();
         break;
@@ -576,21 +530,34 @@ void App::push_details(const Video &video)
     Page page;
     page.screen = Screen::details;
     page.details.video = video;
+    panel_ = Panel::list;
+    player_.start(video.id);
+    page.controls_until = 3;
     page.title = video.title;
     if (!video.id.empty())
         page.ticket = api_->fetch(url_details(video.id));
     else
         page.details_loaded = true;
     pages_.push_back(std::move(page));
-    focus_snapped_ = false;
 }
 
 void App::pop_page()
 {
     audio::play(audio::Sfx::back);
     api_->forget(pages_.back().ticket); // an answer still on its way has nobody to go to
+    if (pages_.back().related_ticket > 0)
+        api_->forget(pages_.back().related_ticket);
+    if (pages_.back().screen == Screen::details)
+        player_.stop();
     pages_.pop_back();
-    focus_snapped_ = false;
+    if (pages_.back().screen == Screen::details)
+    {
+        auto &watch = pages_.back();
+        player_.start(watch.details.video.id, watch.resume);
+        watch.zone = WatchFocus::video;
+    }
+    else if (pages_.back().list == ListKind::favorites)
+        load_more(pages_.back());
 }
 
 // Picks up the answer to a page's request, if it has come back.
@@ -693,202 +660,257 @@ void App::collect(Page &page)
     ++page.next_page;
     for (Video &v : videos)
         page.videos.push_back(std::move(v));
+    if (page.list == ListKind::rated || page.list == ListKind::viewed)
+        std::stable_sort(page.videos.begin(), page.videos.end(), [&](const Video &a, const Video &b) {
+            return page.list == ListKind::rated ? a.rating_avg > b.rating_avg : a.view_count > b.view_count;
+        });
 }
 
-void App::update_videos(Page &page, const InputFrame &input)
+void App::update_videos(Page &page, const InputFrame &in)
 {
-    const int count = static_cast<int>(page.videos.size());
-    if (input.is_pressed(Action::back))
+    const bool back = in.is_pressed(Action::back);
+    const int dy = (in.nav == Direction::down) - (in.nav == Direction::up);
+    if (back && pages_.size() > 1)
     {
         pop_page();
         return;
     }
-    if (input.is_pressed(Action::north))
+    if (in.is_pressed(Action::west) && !page.videos.empty())
     {
+        page.menu = false;
+        push_details(page.videos[page.focus]);
+        pages_.back().fullscreen = true;
+        return;
+    }
+    if (page.menu)
+    {
+        if (back || in.nav == Direction::right)
+            page.menu = false;
+        else if (dy)
+        {
+            focus_ = std::clamp(focus_ + dy, 0, 9);
+            sound_move();
+        }
+        else if (in.is_pressed(Action::confirm))
+            activate_menu();
+        return;
+    }
+    if (back || in.nav == Direction::left)
+    {
+        page.menu = true;
+        focus_ = page.list == ListKind::rated ? 2 : page.list == ListKind::viewed ? 3 :
+                 page.list == ListKind::favorites ? 4 : page.list == ListKind::tag ? 5 : 1;
+        return;
+    }
+    const int count = int(page.videos.size());
+    if (!count)
+    {
+        if (in.is_pressed(Action::confirm))
+            load_more(page);
+        return;
+    }
+    int step = dy + 5 * (in.is_pressed(Action::page_next) - in.is_pressed(Action::page_prev));
+    const int next = std::clamp(page.focus + step, 0, count - 1);
+    if (next != page.focus)
+        sound_move();
+    page.focus = next;
+    page.top_row = next / 5 * 5;
+    if (page.more && !page.ticket && time_ >= page.retry_at && next >= count - 3)
+        load_more(page);
+    if (in.is_pressed(Action::confirm))
+        push_details(page.videos[next]);
+}
+
+bool App::favorite(const Video &v) const
+{
+    for (const auto &item : settings_.favorites)
+        if (item.starts_with(v.id + " "))
+            return true;
+    return false;
+}
+
+void App::update_related(Page &page)
+{
+    if (!page.details_loaded || page.related_ticket == -1)
+        return;
+    const auto &v = page.details.video;
+    if (page.related_ticket == 0)
+    {
+        const auto tags = split_tags(v.tags);
+        if (tags.empty() && v.author.empty())
+        {
+            page.related_ticket = -1;
+            return;
+        }
+        page.related_ticket = api_->fetch(tags.empty() ? url_by_user(v.author) : url_by_tag(tags.front(), 1, 20));
+        return;
+    }
+    http::Response response;
+    if (!api_->take(page.related_ticket, &response))
+        return;
+    page.related_ticket = -1;
+    if (response.ok())
+    {
+        parse_video_list(response.body, &page.videos);
+        std::erase_if(page.videos, [&](const auto &item) { return item.id == v.id; });
+    }
+}
+
+void App::switch_video(Video video)
+{
+    bool full = pages_.back().fullscreen;
+    pop_page();
+    push_details(video);
+    pages_.back().fullscreen = full;
+}
+
+void App::update_details(Page &page, const InputFrame &in)
+{
+    const auto &v = page.details.video;
+    const auto &state = player_.state();
+    const auto browser = [&] {
+        if (!state.failed && !state.paused && !state.ended)
+            player_.toggle();
+        const Address address = normalize_address(watch_url(v));
+        if (address.error == AddressError::none)
+            open(address.url, "KamTape video");
+        else if (!v.id.empty())
+            open(std::string(kOrigin) + "/watch?v=" + http::escape(v.id), "KamTape video");
+        else
+            show_status("No KamTape watch address is available.", true);
+    };
+    const bool cross = in.is_pressed(Action::confirm);
+    const int dx = (in.nav == Direction::right) - (in.nav == Direction::left);
+    const int dy = (in.nav == Direction::down) - (in.nav == Direction::up);
+    if (in.pressed || dx || dy)
+        page.controls_until = page.time + 3;
+    if (in.focus_lost && !state.paused && !state.failed && !state.ended)
+        player_.toggle();
+    if (in.is_pressed(Action::back))
+    {
+        if (page.fullscreen)
+            page.fullscreen = false;
+        else if (page.zone != WatchFocus::video)
+            page.zone = WatchFocus::video;
+        else
+            pop_page();
+        return;
+    }
+    if (in.is_pressed(Action::north))
+    {
+        if (!state.paused && !state.failed && !state.ended)
+            player_.toggle();
         open_keyboard(Keyboard::search);
         return;
     }
-    if (count == 0)
+    if (in.is_pressed(Action::menu))
     {
-        if (!page.error.empty() && input.is_pressed(Action::confirm))
+        browser();
+        return;
+    }
+    if (in.is_pressed(Action::west))
+    {
+        page.zone = WatchFocus::video;
+        page.fullscreen = !page.fullscreen;
+        return;
+    }
+    if (in.is_pressed(Action::page_next) || in.is_pressed(Action::page_prev))
+    {
+        Page &list = pages_[pages_.size() - 2];
+        int next = list.focus + (in.is_pressed(Action::page_next) ? 1 : -1);
+        if (next >= 0 && next < int(list.videos.size()))
         {
-            audio::play(audio::Sfx::select);
-            load_more(page);
+            list.focus = next;
+            list.top_row = next / 5 * 5;
+            switch_video(list.videos[next]);
         }
         return;
     }
-    int next = page.focus;
-    switch (input.nav)
+    if (page.zone == WatchFocus::video)
     {
-    case Direction::left:
-        if (page.focus % kCols > 0)
-            next = page.focus - 1;
-        break;
-    case Direction::right:
-        if (page.focus % kCols < kCols - 1 && page.focus + 1 < count)
-            next = page.focus + 1;
-        break;
-    case Direction::up:
-        if (page.focus >= kCols)
-            next = page.focus - kCols;
-        break;
-    case Direction::down:
-        if (page.focus + kCols < count)
-            next = page.focus + kCols;
-        else if (page.focus / kCols < (count - 1) / kCols)
-            next = count - 1; // a short last row
-        break;
-    case Direction::none:
-        break;
+        if (cross)
+            player_.toggle();
+        else if (dx && !in.nav_repeat)
+            player_.seek(10 * dx);
+        else if (dy > 0 && !page.fullscreen)
+            page.zone = WatchFocus::buttons;
+        else if (dy < 0 && !page.fullscreen && page.side != Side::share)
+            page.zone = WatchFocus::side;
+        return;
     }
-    if (next != page.focus)
+    const auto tags = split_tags(v.tags);
+    if (page.zone == WatchFocus::side)
     {
-        page.focus = next;
-        sound_move();
-    }
-    const int row = page.focus / kCols;
-    if (row < page.top_row)
-        page.top_row = row;
-    else if (row > page.top_row + 1)
-        page.top_row = row - 1;
-    // near the end of a tag search: ask for the next page
-    if (page.more && page.ticket == 0 && page.error.empty() && time_ >= page.retry_at &&
-        row >= (count - 1) / kCols - 1)
-        load_more(page);
-
-    const Video video = page.videos[static_cast<std::size_t>(page.focus)]; // pages_ may grow below
-    if (input.is_pressed(Action::confirm))
-        push_details(video);
-    else if (input.is_pressed(Action::west))
-        open(watch_url(video), "\"" + video.title + "\"");
-}
-
-// ---- details ------------------------------------------------------------------------
-
-// How far everything under the title moves up when the title takes one line.
-float App::details_shift(const Page &page) const
-{
-    const Video &v = page.details.video;
-    const ui::ParagraphLines title =
-        ui::paragraph_lines(fonts_.bold, v.title.empty() ? "Untitled" : v.title, 46.0f, kDetailW, 2);
-    return title.lines.size() > 1 ? 0.0f : -56.0f;
-}
-
-std::vector<App::Choice> App::details_choices(const Page &page) const
-{
-    std::vector<Choice> actions;
-    const Video &v = page.details.video;
-    const float shift = details_shift(page);
-    float x = kDetailX;
-    const float y = 500.0f + shift;
-    {
-        const float w = fonts_.bold.measure("Watch", 30.0f) + 104.0f;
-        actions.push_back({Choice::Type::watch, watch_url(v), {x, y, w, 64}});
-        x += w + 18.0f;
-    }
-    if (!v.author.empty())
-    {
-        const std::string label = fonts_.bold.font->fit("More from " + v.author, 26.0f, 420.0f);
-        const float w = fonts_.bold.measure(label, 26.0f) + 56.0f;
-        actions.push_back({Choice::Type::author, v.author, {x, y, w, 64}});
-    }
-    // tags: up to two rows
-    float tx = kDetailX;
-    float ty = 628.0f + shift;
-    int row = 0;
-    for (const std::string &tag : split_tags(v.tags))
-    {
-        const std::string label = fonts_.regular.font->fit(tag, 24.0f, 300.0f);
-        const float w = fonts_.regular.measure(label, 24.0f) + 44.0f;
-        if (tx + w > kRight)
+        int count = page.side == Side::info ? int(tags.size()) + 1 : int(page.videos.size());
+        if (dx < 0)
+            page.zone = WatchFocus::video;
+        else if (page.side_index + dy >= count && dy > 0)
+            page.zone = WatchFocus::buttons;
+        else if (dy)
+            page.side_index = std::max(0, page.side_index + dy);
+        else if (cross && page.side_index < count)
         {
-            if (++row == 2)
-                break;
-            tx = kDetailX;
-            ty += 62.0f;
+            if (page.side == Side::related)
+                switch_video(page.videos[page.side_index]);
+            else if (page.side_index)
+                push_list(ListKind::tag, tags[page.side_index - 1]);
+            else if (!v.author.empty())
+                push_list(ListKind::user, v.author);
         }
-        actions.push_back({Choice::Type::tag, tag, {tx, ty, w, 50}});
-        tx += w + 12.0f;
-    }
-    return actions;
-}
-
-void App::update_details(Page &page, const InputFrame &input)
-{
-    if (input.is_pressed(Action::back))
-    {
-        pop_page();
         return;
     }
-    const std::vector<Choice> actions = details_choices(page);
-    page.action = std::clamp(page.action, 0, std::max(static_cast<int>(actions.size()) - 1, 0));
-    if (input.nav != Direction::none)
+    page.action = std::clamp(page.action + dx, 0, 4);
+    if (dy < 0)
+        page.zone = page.action >= 3 && page.side != Side::share ? WatchFocus::side : WatchFocus::video;
+    if (!cross)
+        return;
+    switch (page.action)
     {
-        std::vector<Rect> rects;
-        for (const Choice &a : actions)
-            rects.push_back(a.rect);
-        const int next = neighbour(rects, page.action, input.nav);
-        if (next >= 0 && next != page.action)
+    case 0:
+    {
+        if (v.id.empty())
+            return;
+        const bool saved = favorite(v);
+        auto &items = settings_.favorites;
+        if (saved)
+            std::erase_if(items, [&](const auto &item) { return item.starts_with(v.id + " "); });
+        else
         {
-            page.action = next;
-            sound_move();
+            items.insert(items.begin(), v.id + " " + fonts_.regular.font->fit(v.title, 30, 3000));
+            if (items.size() > 40)
+                items.pop_back();
         }
-    }
-    const Video video = page.details.video; // the page may go away below
-    if (input.is_pressed(Action::west))
-    {
-        open(watch_url(video), "\"" + video.title + "\"");
-        return;
-    }
-    if (!input.is_pressed(Action::confirm) || actions.empty())
-        return;
-    const Choice action = actions[static_cast<std::size_t>(page.action)];
-    switch (action.type)
-    {
-    case Choice::Type::watch:
-        open(action.value, "\"" + video.title + "\"");
-        break;
-    case Choice::Type::author:
-        push_list(ListKind::user, action.value);
-        break;
-    case Choice::Type::tag:
-        push_list(ListKind::tag, action.value);
+        save();
+        show_status(saved ? "Removed from Favorites" : "Added to Favorites on this PS5", false);
         break;
     }
-}
-
-// ---- frame --------------------------------------------------------------------
-
-Rect App::focus_target() const
-{
-    if (!pages_.empty())
-    {
-        const Page &page = pages_.back();
-        if (page.screen == Screen::videos)
-            return page.videos.empty() ? Rect{960, 600, 0, 0} : card_thumb(page.focus, page.scroll);
-        const std::vector<Choice> actions = details_choices(page);
-        if (actions.empty())
-            return {kDetailX, 500, 0, 0};
-        const int i = std::clamp(page.action, 0, static_cast<int>(actions.size()) - 1);
-        return actions[static_cast<std::size_t>(i)].rect;
+    case 1:
+        browser();
+        break;
+    case 2: page.side = Side::share; break;
+    case 3: page.side = Side::info; break;
+    case 4: page.side = Side::related; break;
     }
-    return screen_ == Screen::home ? items_[static_cast<std::size_t>(focus_)].rect : settings_row(settings_focus_);
+    page.side_index = 0;
+    if (page.action >= 3)
+        page.zone = WatchFocus::side;
 }
 
 void App::update(const InputFrame &pad_input, const hid::Frame &usb, float dt)
 {
     time_ += dt;
-    screen_time_ += dt;
     thumbs_->pump();
     for (Page &page : pages_)
     {
         page.time += dt;
         collect(page);
-        const float k = 1.0f - std::exp(-14.0f * dt);
-        page.scroll += (static_cast<float>(page.top_row) - page.scroll) * k;
-        if (std::fabs(page.scroll - static_cast<float>(page.top_row)) < 0.002f)
-            page.scroll = static_cast<float>(page.top_row);
+        if (page.screen == Screen::details)
+            update_related(page);
     }
+    if (screen() == Screen::details)
+        player_.pump(dt);
+    if (time_ > 0.85f || pad_input.pressed || pad_input.nav != Direction::none || !usb.pressed.empty())
+        splash_ = false;
 
     watch_updates();
     if (!update_checked_ && time_ >= 4.0f)
@@ -938,82 +960,29 @@ void App::update(const InputFrame &pad_input, const hid::Frame &usb, float dt)
             break;
         }
     }
-    else if (!auto_open_done_ && time_ >= 1.2f)
-    {
-        auto_open_done_ = true;
-        if (settings_.open_xl_on_start)
-            open(kXlUrl, "KamTape XL");
-    }
-
     if (!typing && keyboard_ == Keyboard::none)
         usb_navigation(usb, input);
     if (!typing && keyboard_ == Keyboard::none)
     {
-        if (!pages_.empty())
-        {
-            Page &page = pages_.back();
-            if (page.screen == Screen::videos)
-                update_videos(page, input);
-            else
-                update_details(page, input);
-        }
-        else if (screen_ == Screen::settings)
-        {
+        Page &page = pages_.back();
+        if (screen_ == Screen::settings)
             update_settings(input);
-        }
+        else if (page.screen == Screen::details)
+            update_details(page, input);
+        else if (input.is_pressed(Action::menu))
+            open_settings();
+        else if (input.is_pressed(Action::north))
+            open_keyboard(Keyboard::search);
+        else if (panel_ != Panel::list)
+            update_panel(input);
         else
-        {
-            if (input.nav != Direction::none)
-            {
-                std::vector<Rect> rects;
-                for (const Item &item : items_)
-                    rects.push_back(item.rect);
-                // from KamTape XL to the right column: back to the tile last used there
-                const int next = items_[static_cast<std::size_t>(focus_)].kind == Kind::xl &&
-                                         input.nav == Direction::right
-                                     ? last_tile_
-                                     : neighbour(rects, focus_, input.nav);
-                if (next >= 0 && next != focus_)
-                {
-                    focus_ = next;
-                    const Kind kind = items_[static_cast<std::size_t>(next)].kind;
-                    if (kind != Kind::xl && kind != Kind::recent)
-                        last_tile_ = next;
-                    sound_move();
-                }
-            }
-            if (input.is_pressed(Action::confirm))
-                activate_home(items_[static_cast<std::size_t>(focus_)]);
-            else if (input.is_pressed(Action::north))
-                open_keyboard(Keyboard::search);
-            else if (input.is_pressed(Action::menu))
-                open_settings();
-        }
-    }
-
-    // the focus ring glides to its target
-    const Rect target = focus_target();
-    if (!focus_snapped_)
-    {
-        focus_rect_ = target;
-        focus_snapped_ = true;
-    }
-    else
-    {
-        const float k = 1.0f - std::exp(-18.0f * dt);
-        focus_rect_.x += (target.x - focus_rect_.x) * k;
-        focus_rect_.y += (target.y - focus_rect_.y) * k;
-        focus_rect_.w += (target.w - focus_rect_.w) * k;
-        focus_rect_.h += (target.h - focus_rect_.h) * k;
+            update_videos(page, input);
     }
 }
 
 bool App::idle() const
 {
-    const Rect target = focus_target();
-    const bool settled = std::fabs(target.x - focus_rect_.x) < 0.5f &&
-                         std::fabs(target.y - focus_rect_.y) < 0.5f && std::fabs(target.w - focus_rect_.w) < 0.5f;
-    return time_ > 1.6f && screen_time_ > 0.9f && settled && !api_->busy();
+    return !splash_ && !api_->busy() && screen() != Screen::details;
 }
 
 // ---- updates --------------------------------------------------------------------------
@@ -1374,108 +1343,132 @@ float App::draw_hint(gfx::DrawList &list, const char *which, const char *label, 
     return x + fonts_.regular.measure(label, 24.0f) + 34.0f;
 }
 
+// YT2009 xl-default-vfl118365.css uses a 90% overscan-safe canvas.
+// All dimensions below are in the renderer's virtual 1920 x 1080 space.
+namespace
+{
+constexpr Rect browse{511, 137, 1286, 858};
+constexpr Rect side{1153, 287, 673, 618};
+constexpr Rect player{173, 178, 960, 722};
+const Color black = Color::rgb(0);
+const Color grey = Color::rgb(0x989898);
+
+void button(gfx::DrawList &list, Rect r, bool selected, bool focused)
+{
+    const Color light = Color::rgb(focused ? 0x3886cc : selected ? 0x486d99 : 0x555555);
+    const Color dark = Color::rgb(focused ? 0x0c315f : selected ? 0x24354b : 0x2c2c2c);
+    list.gradient_rect(r, 0, light, dark);
+    list.gradient_rect({r.x, r.y, r.w, r.h * 0.46f}, 0, kText.with_alpha(0.15f), kClear);
+    list.line(r.x, r.y, r.x + r.w, r.y, 2, light);
+    if (focused)
+        list.bordered_rect(r, 0, kClear, 4, kAccent);
+}
+
+void paddle(gfx::DrawList &list, Rect r, bool up, bool enabled)
+{
+    button(list, r, false, false);
+    const auto c = enabled ? kText : kDim;
+    list.triangle({r.cx() - r.h * 0.46f, r.cy() - r.h * 0.26f, r.h * 0.92f, r.h * 0.52f},
+                  c, 0, up ? 0 : 3.14159f);
+}
+
+void search_box(gfx::DrawList &list, const ui::FontRef &font, Rect r, const std::string &query)
+{
+    const Rect field{r.x, r.y, r.w - 67, r.h};
+    list.rounded_rect(field, 0, kText);
+    ui::text(list, font, font.font->fit(query, 30, field.w - 20), r.x + 10, r.cy() + 10, 30, black);
+    const float x = r.x + r.w - 60;
+    button(list, {x, r.y, 60, r.h}, false, false);
+    list.ring(x + 26, r.cy() - 4, 12, 4, kText);
+    list.line(x + 34, r.cy() + 4, x + 45, r.cy() + 15, 5, kText);
+}
+
+void back_strip(gfx::DrawList &list, float y, float h)
+{
+    list.gradient_rect_h({96, y, 34, h}, 0, Color::rgb(0x525252), kPanelHi);
+    list.triangle({102, y + h / 2 - 16, 20, 32}, kText, 0, -1.5708f);
+}
+}
+
 void App::draw_background(gfx::DrawList &list) const
 {
-    list.gradient_rect({0, 0, gfx::kVirtualWidth, gfx::kVirtualHeight}, 0, kBgTop, kBgBottom);
-    // a green light behind the header and a cool one at the bottom right
-    list.glow({-200, -260, 900, 520}, 260, 380, kAccent.with_alpha(0.10f));
-    list.glow({1500, 900, 600, 400}, 200, 360, Color::rgb(0x3a6bff, 0.06f));
-    // faint scanlines, like an old set
-    for (float y = 0; y < gfx::kVirtualHeight; y += 6.0f)
-        list.rounded_rect({0, y, gfx::kVirtualWidth, 2}, 0, Color{0, 0, 0, 0.10f});
-}
-
-void App::draw_header(gfx::DrawList &list) const
-{
-    const float t = tween::cubic_out(time_ / 0.6f);
-    list.push_opacity(t);
-    list.push_transform(1.0f, 0, 0, 0, (1.0f - t) * -16.0f);
-    // the KamTape logo on its own white card
-    const Rect card{96, 52, 340, 128};
-    list.shadow(card, 26, 22, Color{0, 0, 0, 0.5f});
-    list.rounded_rect(card, 26, Color::rgb(0xffffff));
-    if (logo_ != 0)
-    {
-        const float h = 100.0f;
-        const float w = h * logo_aspect_;
-        list.image(logo_, {card.cx() - w / 2, card.cy() - h / 2, w, h}, gfx::kFullUv, Color{1, 1, 1, 1});
-    }
-    else
-    {
-        ui::text(list, fonts_.bold, "KamTape", card.cx(), card.cy() + 22, 64, Color::rgb(0x1b1b1b), Align::center);
-    }
-    const float x = card.x + card.w + 36;
-    ui::text(list, fonts_.bold, "for PlayStation 5", x, 110, 44, kText);
-    const float bw = fonts_.bold.measure("BETA", 16, 2) + 24;
-    list.rounded_rect({x, 130, bw, 32}, 16, kAmber);
-    ui::text(list, fonts_.bold, "BETA", x + 12, 152, 16, Color::rgb(0x2a1a00), Align::left, 2);
-    ui::text(list, fonts_.regular, "Unofficial app, not made by KamTape", x + bw + 16, 155, 24, kMuted);
-    list.pop_transform();
-    list.pop_opacity();
-}
-
-void App::draw_tv(gfx::DrawList &list, float x, float y, float s) const
-{
-    const auto R = [&](float rx, float ry, float rw, float rh) {
-        return Rect{x + rx * s, y + ry * s, rw * s, rh * s};
-    };
-    // antennas
-    list.line(x + 190 * s, y + 46 * s, x + 118 * s, y - 34 * s, 7 * s, kCreamShade);
-    list.line(x + 190 * s, y + 46 * s, x + 276 * s, y - 44 * s, 7 * s, kCreamShade);
-    list.circle(x + 118 * s, y - 34 * s, 10 * s, kCream);
-    list.circle(x + 276 * s, y - 44 * s, 10 * s, kCream);
-    // feet and body
-    list.rounded_rect(R(56, 290, 44, 26), 8 * s, kCreamShade);
-    list.rounded_rect(R(280, 290, 44, 26), 8 * s, kCreamShade);
-    list.shadow(R(0, 40, 380, 260), 44 * s, 30 * s, Color{0, 0, 0, 0.55f});
-    list.gradient_rect(R(0, 40, 380, 260), 44 * s, kCream, kCreamShade);
-    // screen
-    const Rect screen = R(28, 68, 252, 204);
-    list.gradient_rect(screen, 34 * s, Color::rgb(0x262a36), Color::rgb(0x0f1116));
-    list.gradient_rect({screen.x + 10 * s, screen.y + 8 * s, screen.w - 20 * s, screen.h * 0.4f}, 28 * s,
-                       Color{1, 1, 1, 0.08f}, Color{1, 1, 1, 0.0f});
-    const float pulse = 0.85f + 0.15f * std::sin(time_ * 2.4f);
-    list.glow({screen.cx() - 70 * s, screen.cy() - 40 * s, 140 * s, 80 * s}, 40 * s, 40 * s,
-              kAccent.with_alpha(0.25f * pulse));
-    ui::text(list, fonts_.bold, "XL", screen.cx(), screen.cy() + 40 * s, 112 * s, kAccent, Align::center);
-    // knobs and speaker
-    list.circle(x + 330 * s, y + 118 * s, 20 * s, Color::rgb(0x3b404d));
-    list.ring(x + 330 * s, y + 118 * s, 20 * s, 3 * s, Color::rgb(0x9a8f7a));
-    list.line(x + 330 * s, y + 118 * s, x + 330 * s, y + 104 * s, 4 * s, kCream);
-    list.circle(x + 330 * s, y + 176 * s, 15 * s, Color::rgb(0x3b404d));
-    for (int i = 0; i < 4; ++i)
-        list.line(x + 312 * s, y + static_cast<float>(220 + i * 14) * s, x + 348 * s,
-                  y + static_cast<float>(220 + i * 14) * s, 4 * s, Color::rgb(0xa89c84));
-}
-
-void App::draw_tile_icon(gfx::DrawList &list, Kind kind, float cx, float cy) const
-{
-    list.circle(cx, cy, 40, kBadge);
-    switch (kind)
-    {
-    case Kind::featured:
-        list.star(cx, cy + 1, 24, kAmber);
-        break;
-    case Kind::search:
-        list.ring(cx - 5, cy - 5, 15, 5, kText);
-        list.line(cx + 6, cy + 6, cx + 19, cy + 19, 6, kText);
-        break;
-    case Kind::go_to:
-        list.line(cx - 19, cy, cx + 6, cy, 5, kText);
-        list.triangle({cx + 1, cy - 12, 22, 24}, kText, 0.0f, 1.5708f);
-        break;
-    case Kind::settings:
-        for (int i = 0; i < 8; ++i)
+    list.rounded_rect({0, 0, 1920, 1080}, 0, black);
+    // A muted red halftone along the left edge, like XL's background bitmap.
+    for (int y = 0; y < 1080; y += 12)
+        for (int x = (y % 24) / 2; x < 960; x += 12)
         {
-            const float a = static_cast<float>(i) * 0.785398f;
-            list.rotated_rect({cx + 19 * std::sin(a) - 4.5f, cy - 19 * std::cos(a) - 5, 9, 10}, 2, a, kText);
+            const float intensity = 1 - x / 960.f - std::min(y, 1080 - y) / 680.f;
+            if (intensity > 0)
+                list.circle(x, y, 4, Color::rgb(0x85251d, 0.33f * intensity));
         }
-        list.circle(cx, cy, 16, kText);
-        list.circle(cx, cy, 7, kBadge);
-        break;
-    default:
-        break;
+}
+
+void App::draw_logo(gfx::DrawList &list, const Rect &r) const
+{
+    const float w = std::min(r.h * logo_aspect_, r.w * 0.72f);
+    const float h = w / logo_aspect_;
+    if (logo_)
+        list.image(logo_, {r.x, r.cy() - h / 2, w, h}, gfx::kFullUv, kText);
+    else
+        ui::text(list, fonts_.bold, "KamTape", r.x, r.cy() + h * 0.2f, h * 0.56f, kText);
+    ui::text(list, fonts_.bold, "XL", r.x + w + h * 0.06f, r.cy() + h * 0.3f, h * 0.82f, kText);
+}
+
+void App::draw_menu(gfx::DrawList &list) const
+{
+    draw_logo(list, {122, 64, 375, 111});
+    const Page &page = pages_.back();
+    const bool settings = screen_ == Screen::settings;
+    const bool navigating = page.menu && panel_ == Panel::list && !settings;
+    const int selected = settings ? 7 : panel_ == Panel::about ? 8 : panel_ == Panel::more ? 4 :
+                         page.list == ListKind::rated ? 2 : page.list == ListKind::viewed ? 3 :
+                         page.list == ListKind::tag ? 5 : page.list == ListKind::favorites ? 4 : 1;
+    if (pages_.size() > 1 || settings || panel_ != Panel::list)
+        back_strip(list, 219, 772);
+    for (int i = 0; i < 9; ++i)
+    {
+        const float x = i >= 1 && i <= 4 ? 192 : 148;
+        const Rect r{x, 210 + i * 74.f, browse.x - x, 60};
+        button(list, r, i == selected || (i == 0 && selected <= 4), navigating && focus_ == i);
+        ui::text(list, fonts_.regular, menu_items[i], x + 18, r.cy() + 12, 35, kText);
     }
+    const float w = fonts_.regular.measure(menu_items[9], 25);
+    const bool link = navigating && focus_ == 9;
+    if (link)
+        list.bordered_rect({145, 928, 354, 48}, 0, kPanelHi, 3, kAccent);
+    ui::text(list, fonts_.regular, menu_items[9], 322, 960, 25, kAccentText, Align::center);
+    list.line(322 - w / 2, 965, 322 + w / 2, 965, 1, kAccentText);
+    const std::string title = settings ? "Settings" : panel_ == Panel::about ? "About KamTape XL" :
+                              panel_ == Panel::more ? "More..." : page.title;
+    ui::text(list, fonts_.regular, fonts_.regular.font->fit(title, 36, 835), 533, 116, 36, kText);
+    search_box(list, fonts_.regular, {1401, 81, 395, 44}, page.list == ListKind::tag ? page.arg : "");
+    list.bordered_rect(browse, 0, black, 4, kLine);
+}
+
+void App::draw_row(gfx::DrawList &list, const Video &v, Rect r, bool focused, bool small) const
+{
+    if (focused)
+        list.bordered_rect(r, 0, Color::rgb(0x3f3f3f), 3, kAccent);
+    const Rect thumb{r.x + r.w * 0.007f, r.y + r.h * 0.059f, r.w * (small ? .20f : .14f), r.h * .88f};
+    draw_thumbnail(list, v, thumb, 0);
+    list.gradient_rect({thumb.x, thumb.y, thumb.w, thumb.h * 0.44f}, 0, kText.with_alpha(0.17f), kClear);
+    const float x = r.x + r.w * (small ? .225f : .165f);
+    const float fs = small ? 29 : 35;
+    ui::text(list, fonts_.regular, fonts_.regular.font->fit(v.title.empty() ? "Untitled" : v.title,
+             fs, r.x + r.w - x - 10), x, r.y + r.h * .40f, fs, kText);
+    const float cy = r.y + r.h * .69f;
+    draw_stars(list, v.rating_avg, x, cy, small ? 24 : 31);
+    const float size = small ? 23 : 26;
+    const auto detail = [&](float start, float width, const std::string &value) {
+        ui::text(list, fonts_.regular, fonts_.regular.font->fit(value, size, r.w * width),
+                 r.x + start * r.w, cy + size / 3, size, grey);
+    };
+    if (v.length_seconds > 0)
+        detail(small ? .495f : .33f, small ? .14f : .13f, format_length(v.length_seconds));
+    if (!v.author.empty() || v.view_count > 0)
+        detail(small ? .64f : .465f, small ? .35f : .195f, views_label(v.view_count));
+    if (!small)
+        detail(.665f, .33f, v.author);
 }
 
 void App::draw_focus(gfx::DrawList &list, const Rect &r, float radius) const
@@ -1539,469 +1532,238 @@ void App::draw_thumbnail(gfx::DrawList &list, const Video &video, const Rect &r,
         list.circle(r.cx(), r.cy(), s * 1.25f, Color{1, 1, 1, 0.06f});
         list.triangle({r.cx() - s * 0.4f, r.cy() - s * 0.55f, s * 1.1f, s * 1.1f}, kDim, 0.0f, 1.5708f);
     }
-    if (video.length_seconds > 0)
-    {
-        const std::string len = format_length(video.length_seconds);
-        const float w = fonts_.bold.measure(len, 18.0f) + 18.0f;
-        list.rounded_rect({r.x + r.w - w - 10, r.y + r.h - 40, w, 30}, 8, Color{0, 0, 0, 0.75f});
-        ui::text(list, fonts_.bold, len, r.x + r.w - w / 2 - 10, r.y + r.h - 19, 18.0f, kText, Align::center);
-    }
 }
 
-float App::draw_chip(gfx::DrawList &list, const Rect &r, const std::string &label, bool primary) const
+void App::draw_panel(gfx::DrawList &list) const
 {
-    list.rounded_rect(r, r.h / 2, primary ? kAccent : kPanelHi);
-    if (!primary)
-        list.bordered_rect(r, r.h / 2, kClear, 1.5f, kLine);
-    const float size = r.h >= 60 ? 26.0f : 24.0f;
-    ui::text(list, primary ? fonts_.bold : (r.h >= 60 ? fonts_.bold : fonts_.regular), label, r.cx(),
-             r.cy() + size * 0.36f, size, primary ? kOnAccent : kText, Align::center);
-    return r.w;
-}
-
-void App::draw_home(gfx::DrawList &list) const
-{
-    const auto enter = [&](int i) {
-        const float t = tween::stagger(screen_time_, i, 0.07f, 0.5f);
-        list.push_opacity(t);
-        list.push_transform(1.0f, 0, 0, 0, (1.0f - t) * 36.0f);
-    };
-    const auto leave = [&] {
-        list.pop_transform();
-        list.pop_opacity();
-    };
-
-    // the focus ring goes under the cards so they sit on its glow
-    list.push_opacity(tween::stagger(screen_time_, 0, 0.0f, 0.5f));
-    const Kind focused_kind = items_[static_cast<std::size_t>(focus_)].kind;
-    draw_focus(list, focus_rect_, focused_kind == Kind::recent ? 30.0f : (focused_kind == Kind::xl ? 28.0f : 22.0f));
-    list.pop_opacity();
-
-    // KamTape XL
-    enter(0);
+    if (panel_ == Panel::about)
     {
-        const Rect r = kHero;
-        list.shadow(r, 28, 30, Color{0, 0, 0, 0.45f});
-        list.gradient_rect(r, 28, kHeroTop, kHeroBottom);
-        list.bordered_rect(r, 28, kClear, 2, kHeroLine);
-        ui::text(list, fonts_.bold, "WATCH ON THE TV", r.x + 60, r.y + 84, 18, kAccentText, Align::left, 3);
-        ui::text(list, fonts_.bold, "KamTape XL", r.x + 60, r.y + 150, 66, kText);
+        ui::text(list, fonts_.bold, std::string(kAppName) + " " + kVersion, 656, 274, 44, kText);
         ui::paragraph(list, fonts_.regular,
-                      "The TV interface: big pictures and simple controls, made for watching from the couch.",
-                      r.x + 60, r.y + 206, 30, 500, 42, Color::rgb(0xd5e2cf), 3);
-        ui::text(list, fonts_.regular, "Opens kamtape.com/xl/ in the PS5 browser.", r.x + 60, r.y + 352, 24,
-                 kMuted);
-        const Rect chip{r.x + 60, r.y + 396, 236, 68};
-        list.rounded_rect(chip, 34, kAccent);
-        list.circle(chip.x + 40, chip.cy(), 18, kOnAccent.with_alpha(0.18f));
-        list.line(chip.x + 33, chip.cy() - 7, chip.x + 47, chip.cy() + 7, 3, kOnAccent);
-        list.line(chip.x + 33, chip.cy() + 7, chip.x + 47, chip.cy() - 7, 3, kOnAccent);
-        ui::text(list, fonts_.bold, "Watch", chip.x + 72, chip.cy() + 11, 32, kOnAccent);
-        draw_tv(list, r.x + 606, r.y + 150, 1.0f);
+                      "An unofficial TV client for KamTape. The native interface follows YouTube XL as preserved "
+                      "by YT2009. Video lists, comments and ratings come from KamTape. Favorites stay on this PS5.",
+                      656, 360, 34, 980, 48, kText);
+        ui::text(list, fonts_.regular, kSourceUrl, 656, 668, 32, kAccentText);
+        ui::text(list, fonts_.regular, "GPL v3 or later     /     Playback powered by FFmpeg", 656, 730, 28, kMuted);
+        return;
     }
-    leave();
-
-    // the right-hand tiles
-    struct Tile
+    const auto items = more_items();
+    for (int i = 0; i < int(items.size()); ++i)
     {
-        const char *title;
-        const char *detail;
-    };
-    const Tile tiles[] = {
-        {"Featured videos", "Browse KamTape's picks right here."},
-        {"Search by tag", "Find videos by tag, like music or cats."},
-        {"Go to a page", "Open any KamTape address in the browser."},
-        {"Settings", "Start-up, sounds and help."},
-    };
-    for (int i = 0; i < 4; ++i)
-    {
-        enter(i + 1);
-        const Item &item = items_[static_cast<std::size_t>(i + 1)];
-        const Rect r = item.rect;
-        list.shadow(r, 22, 22, Color{0, 0, 0, 0.4f});
-        list.rounded_rect(r, 22, focus_ == i + 1 ? kPanelHi : kPanel);
-        list.bordered_rect(r, 22, kClear, 1.5f, kLine);
-        draw_tile_icon(list, item.kind, r.x + 76, r.cy());
-        ui::text(list, fonts_.bold, tiles[i].title, r.x + 140, r.cy() - 4, 34, kText);
-        if (item.kind == Kind::settings && update_state_ == Updater::State::available)
-        {
-            // an update waits: say so where the user will look
-            list.circle(r.x + 104, r.cy() - 28, 9, kAccent);
-            ui::text(list, fonts_.regular, "Update " + update_release_.version + " is ready to install", r.x + 140,
-                     r.cy() + 30, 22, kAccentText);
-        }
-        else
-        {
-            ui::text(list, fonts_.regular, tiles[i].detail, r.x + 140, r.cy() + 30, 22, kMuted);
-        }
-        leave();
+        Rect r{635, 200 + i * 94.f, 1045, 70};
+        button(list, r, false, i == panel_focus_);
+        ui::text(list, fonts_.regular, fonts_.regular.font->fit(items[i], 32, 985), r.x + 24, r.cy() + 11, 32, kText);
     }
-
-    // recent pages
-    enter(5);
-    ui::text(list, fonts_.bold, "RECENT PAGES", kHero.x, 800, 18, kDim, Align::left, 3);
-    if (settings_.recent.empty())
-    {
-        ui::text(list, fonts_.regular, "Pages you open with Go to a page show up here.", kHero.x, kRecentY + 40, 24,
-                 kDim);
-    }
-    for (std::size_t i = 0; i < items_.size(); ++i)
-    {
-        const Item &item = items_[i];
-        if (item.kind != Kind::recent)
-            continue;
-        const bool focused = static_cast<int>(i) == focus_;
-        list.rounded_rect(item.rect, 30, focused ? kPanelHi : kPanel);
-        list.bordered_rect(item.rect, 30, kClear, 1.5f, kLine);
-        const std::string label = fonts_.regular.font->fit(
-            short_address(settings_.recent[static_cast<std::size_t>(item.recent)]), 24.0f, kRecentMaxText);
-        ui::text(list, fonts_.regular, label, item.rect.x + 28, item.rect.cy() + 8, 24, focused ? kText : kMuted);
-    }
-    leave();
 }
 
 void App::draw_settings(gfx::DrawList &list) const
 {
-    const float t = tween::cubic_out(screen_time_ / 0.4f);
-    list.push_opacity(t);
-    list.push_transform(1.0f, 0, 0, 0, (1.0f - t) * 30.0f);
-    const Rect p = kSettingsPanel;
-    list.shadow(p, 30, 40, Color{0, 0, 0, 0.5f});
-    list.rounded_rect(p, 30, kPanel);
-    list.bordered_rect(p, 30, kClear, 1.5f, kLine);
-    ui::text(list, fonts_.bold, "Settings", p.x + 40, p.y + 74, 46, kText);
-
-    draw_focus(list, focus_rect_, 18.0f);
-    const auto toggle = [&](const Rect &r, bool on, const char *on_label, const char *off_label) {
-        const float right = r.x + r.w - 32;
-        const Rect sw{right - 84, r.cy() - 20, 84, 40};
-        list.rounded_rect(sw, 20, on ? kAccent : Color::rgb(0x3a3f4c));
-        list.circle(on ? sw.x + sw.w - 20 : sw.x + 20, r.cy(), 14, kText);
-        ui::text(list, fonts_.regular, on ? on_label : off_label, sw.x - 18, r.cy() + 10, 26, kMuted, Align::right);
-    };
+    const char *labels[] = {"Focus videos on startup", "Keyboard", "USB keyboard", "Interface sounds",
+                            "Clear recent pages and searches", "Updates"};
+    const std::string values[] = {
+        settings_.open_xl_on_start ? "On" : "Off",
+        settings_.system_keyboard ? "PS5 keyboard" : "KamTape keyboard",
+        settings_.usb_input ? "On" : "Off", kSoundNames[settings_.sounds],
+        std::to_string(settings_.recent.size() + settings_.searches.size()) + " saved",
+        update_state_ == Updater::State::checking ? "Checking..." :
+        update_state_ == Updater::State::available ? "Install " + update_release_.version : "Check now"};
     for (int i = 0; i < kSettingsRows; ++i)
     {
-        const Rect r = settings_row(i);
-        const bool focused = i == settings_focus_;
-        list.rounded_rect(r, 18, focused ? kPanelHi : Color::rgb(0x1e212b));
-        const float cy = r.cy();
-        const float right = r.x + r.w - 32;
-        const auto label = [&](const char *text) { ui::text(list, fonts_.bold, text, r.x + 32, cy + 10, 28, kText); };
-        switch (i)
-        {
-        case 0:
-            label("Open KamTape XL when the app starts");
-            toggle(r, settings_.open_xl_on_start, "On", "Off");
-            break;
-        case 1:
-        {
-            label("Keyboard");
-            const char *name = settings_.system_keyboard ? "PS5 system keyboard" : "KamTape keyboard";
-            const float w = fonts_.regular.measure(name, 26) + 56;
-            list.triangle({right - 16, cy - 9, 16, 18}, kText, 0.0f, 1.5708f);
-            list.triangle({right - w - 16, cy - 9, 16, 18}, kText, 0.0f, -1.5708f);
-            ui::text(list, fonts_.regular, name, right - 8 - w / 2, cy + 9, 26, kText, Align::center);
-            break;
-        }
-        case 2:
-            label("USB keyboard");
-            toggle(r, settings_.usb_input, "On", "Off");
-            break;
-        case 3:
-        {
-            label("Interface sounds");
-            const char *name = kSoundNames[std::clamp(settings_.sounds, 0, 3)];
-            const float w = 170;
-            list.triangle({right - 16, cy - 9, 16, 18}, settings_.sounds < 3 ? kText : kDim, 0.0f, 1.5708f);
-            list.triangle({right - w - 16, cy - 9, 16, 18}, settings_.sounds > 0 ? kText : kDim, 0.0f, -1.5708f);
-            ui::text(list, fonts_.regular, name, right - 8 - w / 2 - 8, cy + 9, 26, kText, Align::center);
-            break;
-        }
-        case 5:
-        {
-            label("Updates");
-            std::string value;
-            Color colour = kMuted;
-            switch (update_state_)
-            {
-            case Updater::State::idle:
-                value = "Check now";
-                break;
-            case Updater::State::checking:
-                value = "Checking...";
-                break;
-            case Updater::State::up_to_date:
-                value = "Up to date";
-                break;
-            case Updater::State::available:
-                value = update_release_.version + " is ready to install";
-                colour = kAccentText;
-                break;
-            case Updater::State::unknown:
-                value = "Couldn't check: press Cross to try again";
-                colour = kDim;
-                break;
-            }
-            if (update_state_ == Updater::State::available)
-                list.circle(right - fonts_.regular.measure(value, 26) - 18, cy, 6, kAccent);
-            ui::text(list, fonts_.regular, value, right, cy + 9, 26, colour, Align::right);
-            break;
-        }
-        case 4:
-        {
-            label("Clear recent pages and searches");
-            const int n = static_cast<int>(settings_.recent.size() + settings_.searches.size());
-            const std::string value = n == 0 ? "None saved" : (std::to_string(n) + " saved");
-            ui::text(list, fonts_.regular, value, right, cy + 9, 26, kMuted, Align::right);
-            break;
-        }
-        default:
-            break;
-        }
+        Rect r{628, 242 + i * 106.f, 1052, 75};
+        button(list, r, false, i == settings_focus_);
+        ui::text(list, fonts_.regular, labels[i], r.x + 25, r.cy() + 12, 35, kText);
+        ui::text(list, fonts_.regular, values[i], r.x + r.w - 25, r.cy() + 10, 30, kAccentText, Align::right);
     }
-
-    float y = settings_row(kSettingsRows - 1).y + 70 + 48;
-    ui::text(list, fonts_.bold, "ABOUT", p.x + 40, y, 18, kDim, Align::left, 3);
-    y += 38;
-    const float w = p.w - 80;
-    y = ui::paragraph(list, fonts_.regular,
-                      std::string("KamTape for PS5 ") + kVersion +
-                          ". An unofficial app, not made or endorsed by KamTape. Lists and details come from "
-                          "KamTape's developer API.",
-                      p.x + 40, y, 22, w, 30, kText);
-    ui::paragraph(list, fonts_.regular,
-                  std::string("Source code and licence (GPL-3.0): ") + kSourceUrl + ". Updates come from its releases.",
-                  p.x + 40, y + 2, 22, w, 30, kMuted);
-    list.pop_transform();
-    list.pop_opacity();
+    ui::text(list, fonts_.regular, std::string(kAppName) + " " + kVersion, 628, 915, 27, kMuted);
 }
 
 void App::draw_videos(gfx::DrawList &list, const Page &page) const
 {
-    const float t = tween::cubic_out(page.time / 0.35f);
-    list.push_opacity(t);
-    list.push_transform(1.0f, 0, 0, (1.0f - t) * 40.0f, 0);
-    ui::text(list, fonts_.bold, fonts_.bold.font->fit(page.title, 44.0f, 1300.0f), kGridX, 262, 44, kText);
-    const int count = static_cast<int>(page.videos.size());
-    if (count > 0)
+    const int count = int(page.videos.size());
+    paddle(list, {515, 141, 1278, 37}, true, page.top_row > 0);
+    paddle(list, {515, 954, 1278, 37}, false, page.top_row + 5 < count || page.more);
+    if (!count)
     {
-        const std::string label =
-            std::to_string(count) + (count == 1 ? " video" : " videos") + (page.more ? " so far" : "");
-        ui::text(list, fonts_.regular, label, kRight, 260, 24, kMuted, Align::right);
-    }
-
-    if (count == 0)
-    {
-        if (page.ticket != 0)
-        {
-            draw_spinner(list, 960, 560, 34);
-            ui::text(list, fonts_.regular, "Loading from KamTape...", 960, 650, 28, kMuted, Align::center);
-        }
-        else if (!page.error.empty())
-        {
-            const Rect r{460, 430, 1000, 300};
-            list.rounded_rect(r, 26, kPanel);
-            list.bordered_rect(r, 26, kClear, 1.5f, kLine);
-            list.circle(r.cx(), r.y + 64, 26, kError.with_alpha(0.18f));
-            list.rounded_rect({r.cx() - 3, r.y + 48, 6, 20}, 3, kError);
-            list.circle(r.cx(), r.y + 78, 3.5f, kError);
-            ui::paragraph(list, fonts_.regular, page.error, r.cx(), r.y + 140, 28, r.w - 100, 38, kText, 2,
-                          Align::center);
-            ui::text(list, fonts_.regular, "KamTape XL on the home screen still works.", r.cx(), r.y + 250, 24,
-                     kMuted, Align::center);
-        }
+        const std::string message = !page.error.empty() ? page.error : page.ticket ? "Loading..." :
+                                    page.list == ListKind::favorites ? "No favorites saved yet" : "No videos found";
+        ui::paragraph(list, fonts_.regular, message, 1154, 550, 34, 1090, 47, kText, 3, Align::center);
+        if (page.ticket)
+            draw_spinner(list, 1154, 449, 32);
         else
-        {
-            ui::text(list, fonts_.regular,
-                     page.list == ListKind::tag ? "No videos with that tag." : "No videos here yet.", 960, 560, 30,
-                     kMuted, Align::center);
-        }
-        list.pop_transform();
-        list.pop_opacity();
+            ui::text(list, fonts_.regular, !page.error.empty() ? "Press Cross to retry" : "Press Circle to go back",
+                     1154, 732, 30, kMuted, Align::center);
         return;
     }
-
-    list.push_clip({0, 284, gfx::kVirtualWidth, 676});
-    const int first = std::max(0, static_cast<int>(page.scroll) * kCols - kCols);
-    const int last = std::min(count, (static_cast<int>(page.scroll) + 3) * kCols);
-    // the focus ring under the focused card
-    draw_focus(list, focus_rect_, 16.0f);
-    for (int i = first; i < last; ++i)
+    for (int i = 0; i < 5 && page.top_row + i < count; ++i)
     {
-        const Video &v = page.videos[static_cast<std::size_t>(i)];
-        const Rect thumb = card_thumb(i, page.scroll);
-        const bool focused = i == page.focus;
-        list.shadow(thumb, 16, 16, Color{0, 0, 0, 0.45f});
-        draw_thumbnail(list, v, thumb, 16);
-        const std::string title =
-            fonts_.bold.font->fit(v.title.empty() ? "Untitled" : v.title, 24.0f, kCardW - 4);
-        ui::text(list, fonts_.bold, title, thumb.x + 2, thumb.y + kThumbH + 38, 24, focused ? kAccentText : kText);
-        std::string meta = v.author;
-        if (v.view_count > 0 || meta.empty())
-            meta += (meta.empty() ? "" : "  \xC2\xB7  ") + views_label(v.view_count);
-        ui::text(list, fonts_.regular, fonts_.regular.font->fit(meta, 20.0f, kCardW - 4), thumb.x + 2,
-                 thumb.y + kThumbH + 70, 20, kMuted);
+        const int index = page.top_row + i;
+        draw_row(list, page.videos[index], {527, 188 + i * 153.f, 1252, 141},
+                 !page.menu && page.focus == index, false);
     }
-    list.pop_clip();
-    if (page.ticket != 0)
-        draw_spinner(list, kRight - 230, 252, 12); // more on the way
-    list.pop_transform();
-    list.pop_opacity();
+    const auto counter = std::to_string(page.focus + 1) + " / " + std::to_string(count) + (page.more ? "+" : "");
+    ui::text(list, fonts_.regular, counter, 1762, 1030, 26, kText, Align::right);
+    if (page.ticket)
+        draw_spinner(list, 1555, 1021, 14);
 }
 
 void App::draw_details(gfx::DrawList &list, const Page &page) const
 {
-    const float t = tween::cubic_out(page.time / 0.35f);
-    list.push_opacity(t);
-    list.push_transform(1.0f, 0, 0, (1.0f - t) * 40.0f, 0);
-    const Video &v = page.details.video;
-
-    // left: the picture and the description
-    list.shadow(kDetailThumb, 22, 30, Color{0, 0, 0, 0.5f});
-    draw_thumbnail(list, v, kDetailThumb, 22);
-    float y = kDetailThumb.y + kDetailThumb.h + 56;
-    ui::text(list, fonts_.bold, "ABOUT THIS VIDEO", kDetailThumb.x, y, 18, kDim, Align::left, 3);
-    const std::string description = v.description.empty() ? "No description." : v.description;
-    ui::paragraph(list, fonts_.regular, description, kDetailThumb.x, y + 40, 24, kDetailThumb.w, 34,
-                  v.description.empty() ? kDim : kText, 5);
-
-    // right: title, author, numbers
-    const ui::ParagraphLines title =
-        ui::paragraph_lines(fonts_.bold, v.title.empty() ? "Untitled" : v.title, 46.0f, kDetailW, 2);
-    ui::paragraph(list, fonts_.bold, title, kDetailX, 266, 46, 56, kText);
-    const float shift = details_shift(page);
-    if (!v.author.empty())
-        ui::text(list, fonts_.bold, "by " + v.author, kDetailX, 376 + shift, 28, kAccentText);
-    std::string stats = views_label(v.view_count);
-    if (v.upload_time > 0)
-        stats += "  \xC2\xB7  Added " + format_date(v.upload_time);
-    ui::text(list, fonts_.regular, stats, kDetailX, 420 + shift, 26, kMuted);
-    draw_stars(list, v.rating_avg, kDetailX, 456 + shift, 26);
-    if (v.rating_count > 0)
+    const auto &v = page.details.video;
+    const auto &s = player_.state();
+    const bool full = page.fullscreen;
+    const bool focus = page.zone == WatchFocus::side;
+    const Rect box = full ? Rect{0, 0, 1920, 1080} : player;
+    list.rounded_rect(box, 0, black);
+    if (s.texture)
     {
-        char buf[64];
-        std::snprintf(buf, sizeof(buf), "%.2f  \xC2\xB7  %d rating%s", v.rating_avg, v.rating_count,
-                      v.rating_count == 1 ? "" : "s");
-        ui::text(list, fonts_.regular, buf, kDetailX + 5 * 32 + 12, 465 + shift, 24, kMuted);
+        const float w = std::min(box.w, box.h * s.aspect);
+        const float h = w / s.aspect;
+        list.image(s.texture, {box.cx() - w / 2, box.cy() - h / 2, w, h}, gfx::kFullUv, kText);
     }
-    else
+    if (s.failed || s.ended || (!s.paused && s.buffering))
     {
-        ui::text(list, fonts_.regular, "Not rated yet", kDetailX + 5 * 32 + 12, 465 + shift, 24, kDim);
-    }
-
-    // actions and tags
-    const std::vector<Choice> actions = details_choices(page);
-    if (!actions.empty())
-        draw_focus(list, focus_rect_, focus_rect_.h / 2);
-    bool tags_label = false;
-    for (const Choice &a : actions)
-    {
-        switch (a.type)
+        list.rounded_rect(box, 0, black.with_alpha(.65f));
+        if (s.failed)
         {
-        case Choice::Type::watch:
-        {
-            list.rounded_rect(a.rect, a.rect.h / 2, kAccent);
-            const float cx = a.rect.x + 40;
-            list.circle(cx, a.rect.cy(), 18, kOnAccent.with_alpha(0.18f));
-            list.triangle({cx - 6, a.rect.cy() - 9, 18, 18}, kOnAccent, 0.0f, 1.5708f);
-            ui::text(list, fonts_.bold, "Watch", a.rect.x + 70, a.rect.cy() + 11, 30, kOnAccent);
-            break;
+            ui::text(list, fonts_.regular, "This video couldn't play in KamTape XL.", box.cx(), box.cy() - 20,
+                     34, kText, Align::center);
+            ui::text(list, fonts_.regular, "Cross to retry     OPTIONS to watch in browser", box.cx(),
+                     box.cy() + 36, 28, kAccentText, Align::center);
         }
-        case Choice::Type::author:
-            draw_chip(list, a.rect, fonts_.bold.font->fit("More from " + v.author, 26.0f, 420.0f), false);
-            break;
-        case Choice::Type::tag:
-            if (!tags_label)
+        else if (s.ended)
+            ui::text(list, fonts_.regular, "Press Cross to replay", box.cx(), box.cy(), 36, kText, Align::center);
+        else
+            draw_spinner(list, box.cx(), box.cy(), 37);
+    }
+    if (!s.failed && (page.time < page.controls_until || s.paused || s.ended || s.buffering))
+    {
+        const float y = box.y + box.h - (full ? 98 : 49);
+        const float x = box.x + (full ? 96 : 24);
+        const float w = box.w - 2 * (x - box.x);
+        list.gradient_rect({box.x, y - 60, box.w, box.y + box.h - y + 60}, 0, kClear, black);
+        list.rounded_rect({x - 10, y - 34, w + 20, 68}, 0, black.with_alpha(0.75f));
+        if (s.paused || s.ended)
+            list.triangle({x + 12, y - 15, 26, 30}, kText, 0, 1.5708f);
+        else
+            for (int i = 0; i < 2; ++i)
+                list.rounded_rect({x + 10 + i * 17.f, y - 14, 9, 28}, 0, kText);
+        const double duration = s.duration > 0 ? s.duration : v.length_seconds;
+        const std::string time = format_length(int(s.position)) + " / " + format_length(int(duration));
+        const float width = w - 153 - fonts_.regular.measure(time, 26);
+        const float frac = duration > 0 ? float(std::clamp(s.position / duration, 0., 1.)) : 0;
+        list.rounded_rect({x + 60, y - 6, width, 12}, 0, kPanelHi);
+        list.rounded_rect({x + 60, y - 6, width * frac, 12}, 0, Color::rgb(0xc2261d));
+        list.circle(x + 60 + width * frac, y, 9, kText);
+        ui::text(list, fonts_.regular, time, x + w - 67, y + 9, 26, kText, Align::right);
+        for (int i : {-1, 1})
+            for (int j : {-1, 1})
             {
-                ui::text(list, fonts_.bold, "TAGS", kDetailX, 612 + shift, 18, kDim, Align::left, 3);
-                tags_label = true;
+                const float cx = x + w - 26 + i * 16.f, cy = y + j * 13.f;
+                list.line(cx, cy, cx - i * 10, cy, 4, kText);
+                list.line(cx, cy, cx, cy - j * 8, 4, kText);
             }
-            draw_chip(list, a.rect, fonts_.regular.font->fit(a.value, 24.0f, 300.0f), false);
-            break;
+    }
+    if (full)
+        return;
+    draw_logo(list, {97, 69, 272, 83});
+    ui::text(list, fonts_.regular, fonts_.regular.font->fit(v.title, 59, 1420), 398, 142, 59, kText);
+    back_strip(list, 176, 826);
+    search_box(list, fonts_.regular, {1154, 178, 669, 46}, "");
+    list.bordered_rect(side, 0, black, 4, kLine);
+    if (page.side == Side::info)
+    {
+        const Rect author{1194, 313, 592, 57};
+        button(list, author, false, focus && page.side_index == 0);
+        ui::text(list, fonts_.regular, fonts_.regular.font->fit(v.author, 32, 562), author.cx(), 353, 32, kText,
+                 Align::center);
+        if (v.upload_time > 0)
+            ui::text(list, fonts_.regular, "Added: " + format_date(v.upload_time), 1194, 409, 30, kText);
+        ui::text(list, fonts_.regular, "Views: " + format_count(v.view_count), 1194, 452, 30, kText);
+        draw_stars(list, v.rating_avg, 1569, 441, 37);
+        ui::paragraph(list, fonts_.regular, v.description, 1194, 515, 31, 592, 39, kText, 4);
+        auto tags = split_tags(v.tags);
+        if (!tags.empty())
+        {
+            const int tag = std::clamp(page.side_index - 1, 0, int(tags.size()) - 1);
+            const bool current = focus && page.side_index != 0;
+            button(list, {1194, 673, 592, 55}, false, current);
+            const std::string caption = "Tag " + std::to_string(tag + 1) + " / " + std::to_string(tags.size()) +
+                                        "     " + tags[tag];
+            ui::text(list, fonts_.regular, fonts_.regular.font->fit(caption, 28, 550), 1216, 710, 28, kText);
+        }
+        std::string channels;
+        for (const auto &channel : page.details.channels)
+            channels += (channels.empty() ? "" : ", ") + channel;
+        ui::text(list, fonts_.regular, fonts_.regular.font->fit(channels, 24, 590), 1194, 765, 24, kMuted);
+        for (int i = 0; i < std::min(2, int(page.details.comments.size())); ++i)
+        {
+            const auto &comment = page.details.comments[i];
+            ui::text(list, fonts_.regular, fonts_.regular.font->fit(comment.author + ": " + comment.text, 25, 592),
+                     1194, 812 + i * 38.f, 25, kMuted);
         }
     }
-
-    // channels and comments
-    y = 790.0f + shift;
-    if (!page.details.channels.empty())
+    else if (page.side == Side::related)
     {
-        std::string channels = "Channels: ";
-        for (std::size_t i = 0; i < page.details.channels.size(); ++i)
-            channels += (i ? ", " : "") + page.details.channels[i];
-        ui::text(list, fonts_.regular, fonts_.regular.font->fit(channels, 22.0f, kDetailW), kDetailX, y - 34, 22,
-                 kMuted);
-    }
-    if (!page.details_loaded)
-    {
-        draw_spinner(list, kDetailX + 14, y + 10, 12);
-        ui::text(list, fonts_.regular, "Loading comments...", kDetailX + 40, y + 18, 24, kMuted);
+        const int start = page.side_index / 5 * 5;
+        const int count = int(page.videos.size());
+        paddle(list, {1157, 291, 665, 26}, true, start > 0);
+        paddle(list, {1157, 875, 665, 26}, false, start + 5 < count);
+        if (count == 0)
+            ui::text(list, fonts_.regular, page.related_ticket < 0 ? "No related videos" : "Loading...",
+                     side.cx(), side.cy(), 31, kText, Align::center);
+        for (int i = 0; i < 5 && start + i < count; ++i)
+            draw_row(list, page.videos[start + i], {1165, 325 + i * 110.f, 649, 101},
+                     focus && page.side_index == start + i, true);
     }
     else
     {
-        const int total = std::max(v.comment_count, static_cast<int>(page.details.comments.size()));
-        ui::text(list, fonts_.bold, "COMMENTS (" + std::to_string(total) + ")", kDetailX, y + 14, 18, kDim,
-                 Align::left, 3);
-        if (page.details.comments.empty())
-        {
-            ui::text(list, fonts_.regular, total ? "Read them on KamTape." : "No comments yet.", kDetailX, y + 54,
-                     24, kDim);
-        }
-        float cy = y + 56;
-        for (std::size_t i = 0; i < page.details.comments.size() && i < 2; ++i)
-        {
-            const Comment &c = page.details.comments[i];
-            std::string who = c.author;
-            if (c.time > 0)
-                who += "  \xC2\xB7  " + format_date(c.time);
-            ui::text(list, fonts_.bold, fonts_.bold.font->fit(who, 22.0f, kDetailW), kDetailX, cy, 22, kAccentText);
-            ui::text(list, fonts_.regular, fonts_.regular.font->fit(c.text, 24.0f, kDetailW), kDetailX, cy + 32, 24,
-                     kText);
-            cy += 74;
-        }
+        ui::text(list, fonts_.regular, "Share this video", side.cx(), 490, 38, kText, Align::center);
+        ui::paragraph(list, fonts_.regular, std::string(kOrigin) + "/watch?v=" + http::escape(v.id),
+                      side.cx(), 589, 27, 610, 38, kAccentText, 3, Align::center);
     }
-    list.pop_transform();
-    list.pop_opacity();
+    const char *labels[] = {favorite(v) ? "Unfavorite" : "Favorite", "Flag", "Share", "Info", "Related"};
+    const float edges[] = {173, 499, 826, 1153, 1498, 1843};
+    for (int i = 0; i < 5; ++i)
+    {
+        const Rect r{edges[i], 926, edges[i + 1] - edges[i] - 19, 81};
+        const bool selected = i == (page.side == Side::related ? 4 : page.side == Side::info ? 3 : 2);
+        button(list, r, selected, page.zone == WatchFocus::buttons && i == page.action);
+        ui::text(list, fonts_.regular, labels[i], r.cx(), r.cy() + 12, 35, kText, Align::center);
+    }
 }
 
 void App::draw_footer(gfx::DrawList &list) const
 {
-    list.rounded_rect({96, 966, kRight - 96, 1.5f}, 0, kLine);
-    const float cy = 1016;
-    float x = 96;
-    switch (screen())
+    const Page &page = pages_.back();
+    if (page.screen == Screen::details && page.fullscreen)
+        return;
+    const float y = 1035;
+    float x = 174;
+    const auto hint = [&](const char *key, const char *value) { x = draw_hint(list, key, value, x, y); };
+    if (page.screen == Screen::details)
     {
-    case Screen::home:
-        x = draw_hint(list, "cross", "Open", x, cy);
-        x = draw_hint(list, "triangle", "Search", x, cy);
-        draw_hint(list, "OPTIONS", "Settings", x, cy);
-        break;
-    case Screen::settings:
-        x = draw_hint(list, "cross", settings_focus_ == 4 ? "Clear" : "Change", x, cy);
-        draw_hint(list, "circle", "Back", x, cy);
-        break;
-    case Screen::videos:
+        hint("cross", page.zone == WatchFocus::video ? "Play / Pause" : "Select");
+        hint("square", "Full screen");
+        hint("Left / Right", "Seek 10s");
+        hint("L1 / R1", "Prev / Next");
+        hint("triangle", "Search");
+        hint("OPTIONS", "Browser");
+        hint("circle", "Back");
+    }
+    else if (screen_ == Screen::settings || panel_ != Panel::list)
     {
-        const Page &page = pages_.back();
-        if (!page.videos.empty())
-        {
-            x = draw_hint(list, "cross", "Details", x, cy);
-            x = draw_hint(list, "square", "Watch", x, cy);
-        }
-        else if (!page.error.empty())
-        {
-            x = draw_hint(list, "cross", "Try again", x, cy);
-        }
-        x = draw_hint(list, "triangle", "Search", x, cy);
-        draw_hint(list, "circle", "Back", x, cy);
-        break;
+        hint("cross", "Select");
+        hint("circle", "Back");
     }
-    case Screen::details:
-        x = draw_hint(list, "cross", "Select", x, cy);
-        x = draw_hint(list, "square", "Watch", x, cy);
-        draw_hint(list, "circle", "Back", x, cy);
-        break;
+    else
+    {
+        x = 519;
+        hint("cross", page.menu ? "Select" : "Watch");
+        hint("square", "Full screen");
+        hint("triangle", "Search");
+        hint("L1 / R1", "Page");
+        hint("circle", "Back");
     }
-    ui::text(list, fonts_.regular, std::string("Version ") + kVersion, kRight, cy + 8, 22, kDim, Align::right);
 }
 
 void App::draw_status(gfx::DrawList &list) const
@@ -2025,22 +1787,23 @@ void App::draw_status(gfx::DrawList &list) const
 void App::draw(gfx::DrawList &list) const
 {
     draw_background(list);
-    draw_header(list);
-    if (!pages_.empty())
+    if (splash_)
     {
-        const Page &page = pages_.back();
-        if (page.screen == Screen::videos)
-            draw_videos(list, page);
-        else
-            draw_details(list, page);
+        draw_logo(list, {310, 354, 1300, 372});
+        return;
     }
-    else if (screen_ == Screen::home)
-    {
-        draw_home(list);
-    }
+    const Page &page = pages_.back();
+    if (page.screen == Screen::details)
+        draw_details(list, page);
     else
     {
-        draw_settings(list);
+        draw_menu(list);
+        if (screen_ == Screen::settings)
+            draw_settings(list);
+        else if (panel_ == Panel::list)
+            draw_videos(list, page);
+        else
+            draw_panel(list);
     }
     draw_footer(list);
     osk_.draw(list, fonts_.regular, fonts_.bold);

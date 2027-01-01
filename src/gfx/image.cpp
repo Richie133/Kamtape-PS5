@@ -13,6 +13,7 @@ extern "C"
 #include <GL/glcorearb.h>
 
 #include <string>
+#include <vector>
 
 namespace hui::gfx
 {
@@ -32,6 +33,38 @@ std::uint32_t load_png_texture(const std::string &path, int *width_out, int *hei
                               static_cast<int>(png.size()), &width, &height, &channels, 4);
     if (rgba == nullptr)
         return 0;
+    // The supplied KamTape wordmark was designed for white pages. Convert
+    // the black lettering to white and key out only the connected exterior
+    // around the green camera, keeping its white lettering opaque.
+    if (path.ends_with("/logo.png") && width == 732 && height == 273)
+    {
+        constexpr int seam = 289;
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < seam; ++x)
+            {
+                auto *p = rgba + 4 * (y * width + x);
+                p[3] = 255 - p[0];
+                p[0] = p[1] = p[2] = 255;
+            }
+        std::vector<int> pending{seam};
+        while (!pending.empty())
+        {
+            int i = pending.back();
+            pending.pop_back();
+            auto *p = rgba + 4 * i;
+            if (!p[3] || p[0] < 216 || p[1] < 216 || p[2] < 216)
+                continue;
+            p[3] = 0;
+            if (i % width > seam)
+                pending.push_back(i - 1);
+            if (i % width < width - 1)
+                pending.push_back(i + 1);
+            if (i >= width)
+                pending.push_back(i - width);
+            if (i + width < width * height)
+                pending.push_back(i + width);
+        }
+    }
     GLuint texture = 0;
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);

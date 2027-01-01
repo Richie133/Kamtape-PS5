@@ -3,6 +3,7 @@
 #pragma once
 
 #include <string>
+#include <functional>
 
 namespace hui::kt::audio
 {
@@ -22,6 +23,8 @@ enum class Sfx
 // Loads the WAV files from <assets>/audio and starts the output thread.
 // Without audio output everything below does nothing.
 bool init(const std::string &assets);
+// A time-synchronized stereo source, consumed by the existing output thread.
+bool set_stream(std::function<void(float *, int)> mix);
 
 void play(Sfx sfx);
 

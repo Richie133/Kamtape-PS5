@@ -63,3 +63,19 @@ kamtape.com in the PS5's own web browser.
 
 The `.huifont` files are distance-field atlases baked from these typefaces with
 `tools/font-baker`.
+
+## FFmpeg
+
+The native player links a limited static build of FFmpeg n7.1.5 under the
+GNU LGPL v2.1 or later. The build script in tools/build-decoder.sh fetches
+the exact upstream source from https://github.com/FFmpeg/FFmpeg at commit
+3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587. That script contains the configuration
+and rebuild commands. The license ships in licenses/FFmpeg-LGPLv2.1.txt.
+
+## YouTube XL layout reference
+
+The native XL screens in `src/kt/app.cpp` adapt the layout, menu structure,
+dimensions and palette of [YT2009's XL interface](https://github.com/ftde0/yt2009/tree/main/xl)
+by ftde0, copyright 2023, under the [Apache License 2.0](docs/licenses/YT2009.txt).
+The implementation draws its own controls with the app's renderer and fonts.
+It uses the existing KamTape logo. No YouTube Flash player or service is bundled.

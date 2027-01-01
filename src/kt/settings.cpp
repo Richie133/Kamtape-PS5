@@ -28,18 +28,19 @@ Settings Settings::load(const std::string &path)
         s.usb_input = root["usbInput"].as_bool();
     if (root["usbTrying"].is_bool())
         s.usb_trying = root["usbTrying"].as_bool();
-    const auto read_list = [&](const char *key, std::vector<std::string> *out) {
+    const auto read_list = [&](const char *key, std::vector<std::string> *out, int limit = kMaxRecent) {
         if (!root[key].is_array())
             return;
         for (const JsonValue &item : root[key].items())
         {
             if (item.is_string() && !item.as_string().empty() && item.as_string().size() < 1024 &&
-                static_cast<int>(out->size()) < kMaxRecent)
+                static_cast<int>(out->size()) < limit)
                 out->push_back(item.as_string());
         }
     };
     read_list("recent", &s.recent);
     read_list("searches", &s.searches);
+    read_list("favorites", &s.favorites, 40);
     return s;
 }
 
@@ -69,6 +70,7 @@ void Settings::save(const std::string &path) const
     };
     write_list("recent", recent);
     write_list("searches", searches);
+    write_list("favorites", favorites);
     out += "}\n";
     const std::size_t slash = path.rfind('/');
     if (slash != std::string::npos)

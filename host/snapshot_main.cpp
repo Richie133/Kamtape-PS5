@@ -15,6 +15,7 @@
 #include "gfx/image.hpp"
 #include "gfx/renderer.hpp"
 #include "kt/app.hpp"
+#include "player_check.hpp"
 #include "kt/audio.hpp"
 #include "kt/hid.hpp"
 #include "kt/services.hpp"
@@ -81,48 +82,37 @@ struct Step
 };
 
 const Step kTour[] = {
-    {"", 2.0f, "01-start-opens-xl"},
-    {"", 4.0f, "02-home"},
-    {"right", 0.8f, "03-featured-tile"},
-    {"cross", 0.25f, "04-loading"},
-    {"", 2.5f, "05-featured-videos"},
-    {"right", 0.15f, nullptr},
-    {"right", 0.15f, nullptr},
-    {"down", 1.0f, "06-video-focused"},
-    {"up", 0.15f, nullptr},
-    {"cross", 2.0f, "07-details"},
-    {"right", 0.6f, "08-details-author"},
-    {"cross", 2.0f, "09-videos-by-author"},
-    {"circle", 0.3f, nullptr},
-    {"circle", 0.3f, nullptr},
-    // the on-screen keyboard: open it, type "mu" with the controller, the rest on a USB keyboard
-    {"triangle", 0.6f, "10-keyboard"},
-    {"down", 0.1f, nullptr},  // from q to a
-    {"down", 0.1f, nullptr},  // z
-    {"right", 0.1f, nullptr}, // x
-    {"right", 0.1f, nullptr}, // c
-    {"right", 0.1f, nullptr}, // v
-    {"right", 0.1f, nullptr}, // b
-    {"right", 0.1f, nullptr}, // n
-    {"right", 0.1f, nullptr}, // m
-    {"cross", 0.1f, nullptr},
-    {"usb:usic", 0.6f, "11-keyboard-typing"},
-    {"options", 2.5f, "12-tag-search"},
-    {"circle", 0.3f, nullptr},
-    {"circle", 0.6f, nullptr},
-    {"triangle", 0.6f, "13-keyboard-recent"},
-    {"circle", 0.6f, nullptr},
+    {"", 0.3f, "01-splash"},
+    {"", 0.9f, "02-home"},
+    {"", 0.7f, "03-list"},
+    {"left", 0.1f, "04-menu"},
+    {"right", 0.1f, nullptr},
+    {"r1", 0.15f, nullptr},
+    {"down", 0.65f, "05-page"},
+    {"cross", 1.0f, "06-watch"},
+    {"cross", 0.25f, "07-paused"},
+    {"right", 0.45f, "08-seek"},
+    {"cross", 0.45f, nullptr},
+    {"square", 0.3f, "09-fullscreen"},
+    {"circle", 0.1f, nullptr},
+    {"down", 0.1f, nullptr},
+    {"right", 0.1f, nullptr},
+    {"cross", 0.25f, "10-related"},
+    {"", 0.7f, "11-thumbs"},
+    {"circle", 0.1f, nullptr},
+    {"circle", 0.2f, "12-restored"},
+    {"triangle", 0.4f, "13-keyboard"},
+    {"usb:music\n", 0.6f, "14-search"},
+    {"", 0.6f, "15-tag"},
+    {"circle", 0.2f, nullptr},
+    {"options", 0.2f, "16-settings"},
+    {"circle", 0.2f, nullptr},
     {"env:KT_FIXTURE_FAIL=1", 0.0f, nullptr},
-    {"up", 0.2f, nullptr},
-    {"cross", 2.0f, "14-api-error"},
+    {"triangle", 0.3f, nullptr},
+    {"usb:games\n", 0.7f, "17-api-error"},
     {"env:KT_FIXTURE_FAIL=", 0.0f, nullptr},
-    {"circle", 0.6f, nullptr},
-    {"down", 0.2f, nullptr},
-    {"down", 0.2f, nullptr},
-    {"cross", 0.6f, "15-keyboard-address"},
-    {"usb:watch?v=dQw4w9WgXcQ\n", 4.5f, nullptr},
-    {"options", 1.2f, "16-settings"},
-    {"circle", 1.2f, "17-back-home"},
+    {"cross", 0.5f, "18-retry"},
+    {"circle", 0.1f, nullptr},
     // the updater: a sample release turns up, the first try finds no payload loader, the second installs
     {"env:KT_NO_UPDATE=", 0.0f, nullptr},
     {"options", 0.4f, nullptr},
@@ -219,6 +209,8 @@ int main(int argc, char **argv)
     const std::uint32_t logo = hui::gfx::load_png_texture(assets + "/logo.png", &logo_w, &logo_h);
     hui::kt::services::init();
     hui::kt::audio::init(assets);
+    if (std::getenv("KT_CHECK_PLAYER"))
+        std::_Exit(check_player() ? 0 : 1);
     setenv("KT_NO_UPDATE", "1", 1); // the update screens come at the end of the tour
     hui::kt::App app(fonts, logo, logo_h > 0 ? static_cast<float>(logo_w) / static_cast<float>(logo_h) : 1.0f,
                      output, assets + "/../sce_sys/param.json");
