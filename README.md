@@ -2,19 +2,18 @@
 
 A native PS5 homebrew client for [KamTape](https://www.kamtape.com/).
 The interface follows the [YouTube XL layout preserved by YT2009](https://github.com/ftde0/yt2009/tree/main/xl).
-This is an unofficial beta based on v0.4.0. The desktop tests use sample data
+This is the unofficial 0.5.0 beta. The desktop tests use sample data
 and a generated test pattern. Live playback on a real PS5 still needs verification.
 
 ![Spotlight with five videos and the XL menu](docs/media/xl.jpg)
 
-## Try the XL build
+## Install KamTape XL
 
-1. Sign into GitHub and open the latest successful **Build** check on this branch.
-2. Download **PPSA52005** from the run's **Artifacts** section. Extract the outer archive, then extract `PPSA52005.zip`.
-3. Back up any existing install. Copy the `PPSA52005` folder to `/data/homebrew/` on a PS5 that runs homebrew, then open KamTape.
-
-This branch retains the beta's title ID and content version. The original
-v0.4.0-beta release still has the earlier interface.
+From 0.4.0 beta, open **Settings > Updates**. For a manual install, download
+[PPSA52005.zip](https://github.com/Richie133/Kamtape-PS5/releases/download/v0.5.0-beta/PPSA52005.zip)
+from the [0.5.0 beta release](https://github.com/Richie133/Kamtape-PS5/releases/tag/v0.5.0-beta).
+Back up any existing install, extract the ZIP and copy the `PPSA52005` folder
+to `/data/homebrew/` on a PS5 that runs homebrew.
 
 ## Browse
 
@@ -91,7 +90,7 @@ one with a higher `contentVersion` than its own. A release qualifies when its
 notes carry the two lines the release workflow writes,
 
     `PPSA52005.zip` sha256: `<sha256>`
-    contentVersion: `01.000.004`
+    contentVersion: `01.000.005`
 
 and `PPSA52005.zip` is attached (GitHub's own digest of the file is preferred to
 the line in the notes). Older releases, made before the app could update itself,

@@ -1,26 +1,19 @@
-## What's new in 0.4.0
+## What's new in 0.5.0 beta
 
-- Updates from GitHub: when a new version is released, the app shows what's new and installs it for you, then restarts into it
-  - It checks GitHub a few seconds after starting; Settings > Updates checks again any time
-  - The download is checked (size and SHA-256) before anything is replaced; Cancel or a failure leaves the app as it was
-  - Needs a payload loader on port 9021 (etaHEN, or kstuff with elfldr) and a folder install; otherwise the dialog says why and offers the release page
-- Fixed: text typed quickly on a USB keyboard, followed by Enter in the same instant, was lost (the keyboard closed first)
-- Fixed: when loading more search results failed, scrolling down never tried again; it now retries after a few seconds and says what went wrong
-- Fixed: answers for screens you had already left were kept in memory
-- Fixed: KamTape answers starting with a byte-order mark, or without a status, were read as errors
-- New tests: release reading, and a fuzz run of everything that reads network data
+- KamTape XL now opens directly in the app with a five-row Spotlight list and the classic XL sidebar.
+- Play supported MP4 and WebM videos in the app with audio. Press Cross to pause or resume, Left or Right to seek ten seconds, and Square for full screen.
+- Use L1 and R1 to change videos. Press Down for Favorite, Flag, Share, Info and Related.
+- Save up to 40 favorites on this PS5. Top Rated and Most Viewed sort the Spotlight feed.
+- Search, author pages, details and comments still use KamTape's developer API.
 
-## Updating from 0.3.0
+## Install or update
 
-0.3.0 can't update itself yet: install this version from ProsperoStore or by copying the folder. From 0.4.0 on, updates install from the app.
+From 0.4.0 beta, open Settings > Updates. The in-app updater needs a folder install and a payload loader on port 9021.
 
-## Install
-
-- Unzip PPSA52005.zip and copy the PPSA52005 folder to /data/homebrew/ on the console, or install it from ProsperoStore
-- Needs a PS5 that runs homebrew apps and an internet connection
+For a manual install, download PPSA52005.zip, extract it and copy the PPSA52005 folder to /data/homebrew/ on a PS5 that runs homebrew.
 
 ## Known limits
 
-- Beta: not yet tested on a real PS5
-- Videos play in the PS5 browser, not in the app
-- Unofficial app, not made or endorsed by KamTape
+The player passed desktop tests with generated MP4 and WebM clips. Live KamTape playback on PS5 hardware still needs testing. Press OPTIONS on the watch screen to open the video in the browser if playback fails.
+
+This is an unofficial client. KamTape does not endorse it.

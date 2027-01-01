@@ -22,7 +22,7 @@
 namespace hui::kt
 {
 
-constexpr const char *kVersion = "0.4.0 beta";
+constexpr const char *kVersion = "0.5.0 beta";
 constexpr const char *kSourceUrl = "github.com/Richie133/Kamtape-PS5";
 
 struct Fonts

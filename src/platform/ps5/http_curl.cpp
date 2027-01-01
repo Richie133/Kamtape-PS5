@@ -64,7 +64,7 @@ Response get(const std::string &url, std::size_t max_bytes)
     curl_easy_setopt(easy, CURLOPT_MAXREDIRS, 5L);
     curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 10L);
     curl_easy_setopt(easy, CURLOPT_TIMEOUT, 25L);
-    curl_easy_setopt(easy, CURLOPT_USERAGENT, "KamTapePS5/0.4.0 (PlayStation 5 homebrew; github.com/Richie133/Kamtape-PS5)");
+    curl_easy_setopt(easy, CURLOPT_USERAGENT, "KamTapePS5/0.5.0 (PlayStation 5 homebrew; github.com/Richie133/Kamtape-PS5)");
     curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, on_write);
     curl_easy_setopt(easy, CURLOPT_WRITEDATA, &sink);
@@ -145,7 +145,7 @@ Range media_range(const std::string &url, std::int64_t start, const std::atomic<
     curl_easy_setopt(easy, CURLOPT_MAXREDIRS, 5L);
     curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 8L);
     curl_easy_setopt(easy, CURLOPT_TIMEOUT, 25L);
-    curl_easy_setopt(easy, CURLOPT_USERAGENT, "KamTapePS5/0.4 (PlayStation 5 homebrew)");
+    curl_easy_setopt(easy, CURLOPT_USERAGENT, "KamTapePS5/0.5.0 (PlayStation 5 homebrew)");
     curl_easy_setopt(easy, CURLOPT_REFERER, "https://www.kamtape.com/");
     curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, media_header);
     curl_easy_setopt(easy, CURLOPT_HEADERDATA, &t);
